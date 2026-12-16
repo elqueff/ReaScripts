@@ -22,7 +22,7 @@ with sync_playwright() as pw:
  for i in range(38):
   p.wait_for_function(f'beat()>{2*i+0.88}')
   heard,expected,step,wheel=p.evaluate("""()=>[
-    measured(), [sequence[stepAt(beat())].midi,voice.line[stepAt(beat())].midi],
+    measured(), [sequence[stepAt(beat())].midi,voice.line[stepAt(beat())].midi,voice.line[stepAt(beat())].alto.midi,voice.line[stepAt(beat())].tenor.midi],
     document.querySelector('#steps .on b').textContent,
     document.querySelector('#keys .sounding').textContent
   ]""")
@@ -34,7 +34,7 @@ with sync_playwright() as pw:
    # note after each wrap, against the written music and visible step.
    j=i%7
    assert step==["G","C","D","G","Em","Am","D"][j]
-   assert heard==[[43,67],[36,67],[38,66],[31,67],[28,71],[33,72],[38,69]][j]
+   assert heard[:2]==[[43,67],[36,67],[38,66],[31,67],[28,71],[33,72],[38,69]][j]
    assert p.get_attribute("#steps .on","data-step")==str(j)
   if i==6:
    assert p.evaluate("""voice.source.buffer.length===7*voice.approach.buffer.length

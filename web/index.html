@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Orbit · Bass harmony</title>
+<title>Orbit · Four-part harmony</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:3vh 4%;background:#101618;color:#f6f2e7;font:16px system-ui}
 header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -59,15 +59,31 @@ h1{font-size:clamp(30px,4vw,48px)}
 #play{margin-top:5px}
 #smooth{margin:5px 0}
 .ends{font-size:12px;color:#b1bfbe;margin-bottom:8px}
+#mixer{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+#mixer button,#all{font-size:13px;border-radius:7px;padding:8px 3px}
+#all{padding:6px 12px}
+#mixer button{width:100%;display:block}
+#mixer [aria-pressed=true]{background:var(--ink);color:#101618;outline:none}
+#mixer [aria-pressed=false]{text-decoration:line-through;color:#9eabab}
+#mixer button+button{background:transparent;color:var(--ink);border:0}
+article{width:100%}
+#wheel{max-width:415px;margin:auto}
+#lines{max-height:182px}
+@media(max-width:740px){article{display:contents}#wheel{order:0}section{order:1}#duet{width:min(100%,410px);order:2}nav button{font-size:12px}}
 </style>
-<header><strong>◉ ORBIT</strong> Two-part counterpoint</header>
-<main><div id="wheel">
+<header><strong>◉ ORBIT</strong> Four-part harmony</header>
+<main><article><div id="wheel">
 <svg viewBox="-100 -100 200 200" aria-hidden="true">
 <circle r="84" fill="none" stroke="#607072"/><circle r="56" fill="none" stroke="#637373" stroke-dasharray="1 3"/>
 <path id="path" pathLength="1" stroke-dasharray="1"/></svg>
 <div id="center"><small>Bass note</small><b id="pitch"></b><small id="degree"></small></div>
 <div id="keys"></div><div id="map" hidden></div></div>
-<section><nav><button aria-pressed="true">Fifths</button><button>Functions</button><button>Routes</button></nav><h1 id="key"></h1>
+<div id="duet">
+<div class="row"><small>Voices · Tap to mute</small><button id="all">Hear all</button></div>
+<div id="mixer"></div>
+<svg id="lines" viewBox="0 0 420 200" aria-label="Soprano, alto, tenor and bass"></svg>
+<p id="lesson"></p></div></article>
+<section><nav><button aria-pressed="true">Fifths</button><button>Functions</button><button>Routes</button><button>Map</button></nav><h1 id="key"></h1>
 <p id="hint">Tap a major key outside or its relative minor inside. The outline marks your key. Each chord lights up as its bass note plays.</p>
 <div class="row controls"><label>Change key<select id="target"></select></label><label>Transition<select id="when"><option value="lead">Lead me there</option><option value="now">Now</option><option value="next">Next note</option></select></label></div>
 <label class="landing">Land on<select id="land"></select></label>
@@ -77,12 +93,7 @@ h1{font-size:clamp(30px,4vw,48px)}
 <div id="pending" role="status"></div>
 <div class="row"><small>4/4</small><span id="heard"></span><div id="beats"><i></i><i></i><i></i><i></i></div></div>
 <div id="steps"></div><footer><span style="color:#bdf899">● Tonic</span><span style="color:#83d6fa">● Predominant</span><span style="color:#ffac80">● Dominant</span></footer>
-<div id="duet">
-<div class="row"><small><span style="color:#83d6fa">Upper</span> / <span style="color:#bdf899">Bass</span></small>
-<select id="listen" aria-label="Listen to"><option value="both">Both voices</option><option value="upper">Upper alone</option><option value="bass">Bass alone</option></select></div>
-<svg id="lines" viewBox="0 0 420 100" aria-label="Upper and bass melodies"></svg>
-<p id="lesson"></p></div>
 <label class="row">Tempo <output id="speed">96 BPM</output></label>
 <input aria-label="Tempo" type="range" min="48" max="168" value="96" id="tempo">
 <button id="play">▶　Play loop</button></section></main>
-<script src="leading.js?v=2"></script><script src="orbit.js?v=11"></script></html>
+<script src="leading.js?v=3"></script><script src="orbit.js?v=12"></script></html>

@@ -25,10 +25,11 @@ with sync_playwright() as pw:
         })
     })""")
     assert page.evaluate("voice.source.buffer.getChannelData(1).some(x=>x>0.08)")
-    for mode,muted in [("upper",0),("bass",1)]:
-        page.select_option("#listen",mode)
-        page.wait_for_function(f"parts[{muted}].gain.value<0.01 && parts[{1-muted}].gain.value>0.99")
-    page.select_option("#listen","both")
+    page.click('[aria-label="Solo Alto"]')
+    page.wait_for_function("parts.every((p,i)=>i===2?p.gain.value>.99:p.gain.value<.01)")
+    page.click('#part3')
+    page.wait_for_function("parts.every((p,i)=>i>=2?p.gain.value>.99:p.gain.value<.01)")
+    page.click('#all')
     page.wait_for_function("parts.every(p=>p.gain.value>0.99)")
     assert page.inner_text(".sounding") == "C"
     assert not page.get_attribute("#path", "d")
@@ -71,8 +72,10 @@ with sync_playwright() as pw:
     assert page.inner_text("#key")=="A minor"
     assert page.inner_text(".sounding")=="E"
     assert page.locator("#steps b").all_text_contents()==["C","F","G","C","Am","Dm","E"]
-    for name in ["Functions","Routes","Fifths"]:
+    for name in ["Functions","Routes","Map","Fifths"]:
         page.get_by_text(name,exact=True).click()
+        if name=="Map":
+            assert page.locator("#map circle").count()==7
         assert page.is_visible("#map")== (name!="Fifths")
     page.select_option("#when","now")
     for i in range(12,24):

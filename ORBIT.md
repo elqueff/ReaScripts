@@ -1,14 +1,16 @@
-# Orbit · two-part counterpoint
+# Orbit · four-part harmony
 
 Tap **C**. The bass plays C F G C A D G, then the first C again. Each note lasts two beats. The white dots count four beats to a bar. Seven notes take fourteen beats, so every other pass starts halfway through a bar. Two passes fill seven bars.
 
 Choose **Now** and tap **G** while F is sounding. That F becomes C because both are the fourth note of their respective major scales. The next note is D, the fifth in G. The clock keeps running. Stop returns to the beginning.
 
-The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. Two notes suggest each chord, so some chord colours remain implied. The bass stays within E1 to G2 and sometimes jumps an octave relative to a rising scale.
+The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. The tenor and alto fill out the three notes of each chord. The bass stays within E1 to G2 and sometimes jumps an octave relative to a rising scale.
 
-## Hear the two lines
+## Hear the four lines
 
-Choose **Upper alone** and sing C C B C E F D. Switch to **Bass alone**, then **Both voices** without stopping. The blue and green curves show the shape of each line on separate scales.
+Tap **Solo** under Soprano and sing C C B C E F D. Tap **Bass** to add the lowest line. Each voice button switches its part on or off. **Hear all** restores the quartet. The four curves follow the same colour order as the buttons and use separate pitch scales. The voice names describe musical roles, not strict choral ranges.
+
+Try the tenor and alto together. Listen to the alto hold G as the bass moves from G to C. Inner voices can connect two chords by keeping a shared note. The arrangement favours small movements and penalizes parallel perfect intervals. It keeps all four voices ordered and includes the root, third and fifth.
 
 - C to F in the bass while the upper C repeats is **oblique motion**. The repeated pitch changes its role from root to fifth.
 - F to G in the bass against C to B above is **contrary motion**. Each line moves in the opposite direction.
@@ -42,9 +44,11 @@ For fixed targets, Orbit scores the path from the outgoing pair to the exact des
 
 Tap a chord in the horizontal strip to stay in the same key. Orbit uses the preceding chord in the phrase as a lead-in if needed, then continues from the requested chord. Tonic requests use a cadence. A new request replaces a queued one.
 
-In free timing, Orbit looks for preparation chords shared by the two written loops, then plays the dominant and the new tonic. If there is no shared preparation, it can use the destination’s ii–V–I or ii°–V–i. This is a small rule set. It does not infer a melody or play full chord voicings.
+In free timing, Orbit looks for preparation chords shared by the two written loops, then plays the dominant and the new tonic. If there is no shared preparation, it can use the destination’s ii–V–I or ii°–V–i. This is a small rule set. The inner voices follow the selected route.
 
 ## Compare the views
+
+**Map** groups all seven scale degrees into three regions. The upper left prepares a cadence. The upper right creates tension. The lower region feels like home. Follow Dm → G → C in C major. Tap a bright chord to cue it without leaving the key. Dim chords provide context only. In minor the dominant region uses the raised seventh. These are common roles, and the same chord can serve another purpose in a different phrase.
 
 **Fifths** places each relative minor inside its major key. Watch Am and Dm light up while the key stays C major. Clicking Am deliberately changes the key. Minor keys use i–iv–V–i–VI–ii°–V, with the raised leading tone implied in V. The dotted ° chord is diminished.
 
@@ -55,7 +59,7 @@ Try **Next note** and select G major while Am is glowing in C. The next chord is
 ## What to try next
 
 1. **Compare two ways to land.** Compare Now with Next note. Switch from C to G on beat two and listen for which timing better fits a melody.
-2. **Hear the harmony.** Add a switch for quiet three-note chords above the bass. Hold shared notes and move other voices as little as possible without crossing. Compare C → Am → Dm → G → C with the bass alone.
+2. **Hear the harmony.** Try each inner line alone and then together. Compare C → Am → Dm → G → C with the bass alone.
 3. **Map a route between keys.** Draw connected chords by musical function. Offer a shared chord and a cadence into the destination. For C to G try Am (vi in C, ii in G), D7, G. Compare against an instant switch. Keep a direct route for distant keys.
 4. **Bring the winner into REAPER.** First export two passes as editable MIDI, seven bars in 4/4. Check the notes against the browser in reaper-sandbox. For live performance, build a MIDI JSFX before a virtual instrument, following project tempo and releasing all notes on stop, seek and key changes.
 

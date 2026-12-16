@@ -72,7 +72,9 @@ function alternatives(target,entry){
   return paths
 }
 
+const quartets=new Map()
 function lead(target,entry=0,from=null,pickup=false){
+  if(!from && !entry && !pickup && quartets.has(target))return quartets.get(target)
   const start=pickup?0:entry
   const approaches=pickup?choices(notes(target)[6]).filter(p=>p.interval===4):[null]
   let best,score=Infinity
@@ -85,6 +87,10 @@ function lead(target,entry=0,from=null,pickup=false){
       const total=cost+4*join+resolution
       if(total<score){score=total;best={line,approach}}
     }
+  }
+  if(!from && !entry && !pickup){
+    best.line=harmonize(target,best.line,[0,1,2,3,4,5,6])
+    quartets.set(target,best)
   }
   return best
 }
@@ -124,5 +130,76 @@ function bridge(target,entry,count,from,amount){
   }
   const temporary=line.slice()
   paths.sort((a,b)=>a.cost-b.cost)[0].steps.forEach((pair,n)=>temporary[(entry+n)%7]=pair)
-  return {line,temporary}
+  const indices=Array.from({length:count},(_,n)=>(entry+n)%7)
+  return {line,temporary:harmonize(target,temporary,indices,from,destination,amount)}
+}
+
+// Hold the outer voices fixed. Enumerate ordered inner pairs that complete
+// the triad. Upper parts may share pitch classes, never sounding pitches.
+function innerPairs(root,pair){
+  const diminished=root.chord.endsWith('°')
+  const intervals=[0,diminished||root.chord.endsWith('m')?3:4,diminished?6:7]
+  const tones=[]
+  for(let midi=pair.low+1;midi<pair.midi;midi++){
+    const degree=intervals.indexOf((midi-pair.low)%12)
+    if(degree<0)continue
+    const l=('CDEFGAB'.indexOf(root.name[0])+2*degree)%7
+    const alt=(midi-natural[l]+12)%12
+    tones.push({midi,degree,name:'CDEFGAB'[l]+({0:'',1:'♯',2:'𝄪',11:'♭',10:'𝄫'}[alt])})
+  }
+  const options=[]
+  for(const tenor of tones)for(const alto of tones){
+    if(tenor.midi>=alto.midi)continue
+    const degrees=[0,tenor.degree,alto.degree,intervals.indexOf(pair.interval)]
+    if(new Set(degrees).size!==3)continue
+    const doubled=degrees.find((d,i)=>degrees.indexOf(d)!==i)
+    const spread=Math.max(0,alto.midi-tenor.midi-12)+Math.max(0,pair.midi-alto.midi-12)
+    const cost=spread*10+Math.abs(tenor.midi-50)*.3+Math.abs(alto.midi-57)*.3+
+      (doubled===(diminished?1:0)?0:3)+(root.symbol==='V' && doubled===1?60:0)
+    options.push({cost,part:{...pair,tenor,alto}})
+  }
+  return options
+}
+
+function innerMotion(a,b){
+  const from=[a.low,a.tenor.midi,a.alto.midi,a.midi]
+  const to=[b.low,b.tenor.midi,b.alto.midi,b.midi]
+  let score=0
+  for(const i of [1,2]){
+    const distance=Math.abs(to[i]-from[i])
+    score+=distance+Math.max(0,distance-3)**2
+    for(let j=0;j<4;j++){
+      if(j===i || (i===2 && j===1))continue
+      const gap=Math.abs(from[i]-from[j])%12
+      if((gap===0 || gap===7) && gap===Math.abs(to[i]-to[j])%12 &&
+         (to[i]-from[i])*(to[j]-from[j])>0)score+=60
+    }
+  }
+  return score
+}
+
+function harmonize(target,line,indices,from=null,to=null,amount=1){
+  const roots=notes(target)
+  const sets=indices.map(i=>innerPairs(roots[i],line[i]))
+  let winner={cost:Infinity}
+  for(const first of sets[0]){
+    let paths=[{cost:first.cost+(from?.alto?amount*innerMotion(from,first.part):0),parts:[first.part]}]
+    for(const set of sets.slice(1)){
+      paths=set.map(({cost,part})=>{
+        let best,score=Infinity
+        for(const path of paths){
+          const value=path.cost+innerMotion(path.parts.at(-1),part)
+          if(value<score){score=value;best=path}
+        }
+        return {parts:best.parts.concat(part),cost:score+cost}
+      })
+    }
+    for(const path of paths){
+      path.cost+=innerMotion(path.parts.at(-1),to??first.part)*(to?amount:1)
+      if(path.cost<winner.cost)winner=path
+    }
+  }
+  const result=line.slice()
+  indices.forEach((i,n)=>result[i]=winner.parts[n])
+  return result
 }

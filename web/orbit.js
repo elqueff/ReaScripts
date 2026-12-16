@@ -45,66 +45,92 @@ function upperLine(target,entry=0,previousPitch=62){
   })
 }
 
-// Store independent parts in two channels and mix to the centre.
-// Solo switches affect both the live loop and any queued transition.
+const sectionNames=['Bass','Soprano','Alto','Tenor']
+const inks=['#bdf899','#83d6fa','#e3b6ff','#ffbc82']
+const enabled=[true,true,true,true]
+const order=[1,2,3,0]
 let parts
 function routeAudio(source,gain){
   if(!parts){
-    parts=[audio.createGain(),audio.createGain()]
+    parts=enabled.map(()=>audio.createGain())
     parts.forEach(part=>part.connect(audio.destination))
     mixParts()
   }
-  const split=audio.createChannelSplitter(2)
+  gain.channelInterpretation='discrete'
+  const split=audio.createChannelSplitter(4)
   source.connect(gain).connect(split)
   parts.forEach((part,i)=>split.connect(part,i))
 }
 function mixParts(){
-  const choice=$('listen').value
-  parts?.forEach((part,i)=>part.gain.setTargetAtTime(
-    choice==='both'||choice===['bass','upper'][i]?1:0,audio.currentTime,.008))
+  enabled.forEach((on,i)=>{
+    $('part'+i).setAttribute('aria-pressed',on)
+    if(parts)parts[i].gain.setTargetAtTime(on?1:0,audio.currentTime,.008)
+  })
 }
-$('listen').onchange=()=>{mixParts();draw()}
+for(const i of order){
+  const column=document.createElement('div')
+  column.style.setProperty('--ink',inks[i])
+  column.innerHTML='<button id="part'+i+'">'+sectionNames[i]+'</button><button aria-label="Solo '+sectionNames[i]+'">Solo</button>'
+  $('mixer').append(column)
+  column.firstChild.onclick=()=>{enabled[i]=!enabled[i];mixParts();draw()}
+  column.lastChild.onclick=()=>{enabled.fill(false);enabled[i]=true;mixParts();draw()}
+}
+$('all').onclick=()=>{enabled.fill(true);mixParts();draw()}
+mixParts()
 
-let lastPair, lastCount, lesson=''
 function teach(step,time,line,bass){
-  const top=line[step], low=sequence[step]
-  const solo=$('listen').value
-  const pitches=[]
-  if(solo!=='upper')pitches.push('bass '+low.name)
-  if(solo!=='bass')pitches.push('upper '+top.name)
-  $('heard').textContent=voice ? low.chord+' · '+pitches.join(' + ') : 'Ready'
+  const rows=[bass,line,line.map(p=>p.alto),line.map(p=>p.tenor)]
+  const selected=order.filter(i=>enabled[i])
+  const pitches=selected.map(i=>rows[i][step].name)
+  $('heard').textContent=voice ? sequence[step].chord+' · '+(pitches.join('  ')||'Muted') : 'Ready'
   const count=Math.floor(time/2)
-  if(!voice || !lastPair || count-lastCount>1){
-    lesson='Listen for two melodies. Try each one alone, then together.'
-  }else if(lastCount!==count || lastPair.top!==top.midi || lastPair.low!==low.midi){
-    const a=top.midi-lastPair.top, b=low.midi-lastPair.low
-    if(a*b<0)lesson='Contrary motion · One line rises while the other falls.'
-    else if(!a && !b)lesson='Both notes repeat. Listen for their new place in the phrase.'
-    else if(!a || !b)lesson='Oblique motion · The '+(!a?'upper note':'bass')+' stays while the other line moves.'
-    else if(a===b)lesson='Parallel motion · Both lines move the same distance together.'
-    else lesson='Similar motion · Both lines move in the same direction by different amounts.'
+  const current=rows.map(row=>row[step].midi)
+  const id=count+'-'+current.join(',')
+  if(!voice || !lastFrame || count-lastFrame.count>1)previousFrame=null
+  else if(lastFrame.id!==id)previousFrame=lastFrame
+  lastFrame=voice?{id,count,current}:null
+  let lesson='Try the alto and tenor together, then bring back the outer parts.'
+  if(!selected.length)lesson='All voices muted. Tap a voice to hear it.'
+  else if(selected.length===1)lesson=sectionNames[selected[0]]+' alone · Follow the shape of this melody.'
+  else if(previousFrame){
+    const hi=selected[0],lo=selected.at(-1)
+    const a=current[hi]-previousFrame.current[hi],b=current[lo]-previousFrame.current[lo]
+    const pair=sectionNames[hi]+' + '+sectionNames[lo]
+    if(a*b<0)lesson='Contrary motion · '+pair+' move apart or together.'
+    else if(!a && !b)lesson=pair+' repeat their notes.'
+    else if(!a || !b)lesson='Oblique motion · '+sectionNames[!a?hi:lo]+' stays while '+sectionNames[!a?lo:hi].toLowerCase()+' moves.'
+    else lesson=(a===b?'Parallel':'Similar')+' motion · '+pair+' both move '+(a>0?'up.':'down.')
   }
-  lastPair=voice?{top:top.midi,low:low.midi}:null
-  lastCount=count
   $('lesson').textContent=lesson
-  $('lines').innerHTML=[line,bass].map((row,r)=>{
-    const pitches=row.map(n=>n.midi)
+  $('lines').innerHTML=order.map((i,r)=>{
+    const row=rows[i],pitches=row.map(n=>n.midi)
     const mid=(Math.max(...pitches)+Math.min(...pitches))/2
-    const y=n=>r*50+33-(n.midi-mid)*(r?1.7:3)
-    const points=row.map((n,i)=>(i*60+30)+','+y(n)).join(' ')
-    const color=r?'#bdf899':'#83d6fa'
-    return '<g fill="'+color+'"><polyline fill="none" stroke="'+color+'" opacity=".65" stroke-width="2" points="'+points+'"/>'+row.map((n,i)=>
-      '<circle cx="'+(i*60+30)+'" cy="'+y(n)+'" r="'+(i===step?6:3)+'"/><text x="'+(i*60+30)+'" y="'+(r*50+13)+'">'+n.name+'</text>').join('')+'</g>'
+    const scale=Math.min(3,19/(Math.max(...pitches)-Math.min(...pitches)))
+    const y=n=>r*50+33-(n.midi-mid)*scale
+    const points=row.map((n,j)=>(j*60+30)+','+y(n)).join(' ')
+    return '<g opacity="'+(enabled[i]?1:.24)+'" fill="'+inks[i]+'"><polyline fill="none" stroke="'+inks[i]+'" opacity=".65" stroke-width="2" points="'+points+'"/>'+row.map((n,j)=>
+      '<circle cx="'+(j*60+30)+'" cy="'+y(n)+'" r="'+(j===step?5:3)+'"/><text x="'+(j*60+30)+'" y="'+(r*50+13)+'">'+n.name+'</text>').join('')+'</g>'
   }).join('')
 }
-
+let lastFrame,previousFrame
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
 function render(line,tempo=Number($("tempo").value)) {
   const rate=24000, length=Math.round(rate*120/tempo)
   const bass=line.map(pair=>pair.low)
-  const buffer=audio.createBuffer(2,length*bass.length,rate)
+  const buffer=audio.createBuffer(4,length*bass.length,rate)
   const samples=buffer.getChannelData(0)
   const upper=buffer.getChannelData(1)
+  for(const [channel,role] of [[2,'alto'],[3,'tenor']]){
+    const data=buffer.getChannelData(channel)
+    line.forEach((pair,i)=>{
+      const omega=2*Math.PI*440*2**((pair[role].midi-69)/12)/rate
+      for(let n=0;n<length;n++){
+        const phase=omega*n
+        const env=.102*Math.min(1,n/520,(length-n)/1100)
+        data[i*length+n]=env*(Math.sin(phase)+(channel===2?.14:.24)*Math.sin(2*phase))
+      }
+    })
+  }
   bass.forEach((midi,i)=>{
     const high=2*Math.PI*440*2**((line[i].midi-69)/12)/rate
     const omega=2*Math.PI*440*2**((midi-69)/12)/rate
@@ -113,7 +139,7 @@ function render(line,tempo=Number($("tempo").value)) {
       const breath=Math.min(1,n/600,(length-n)/1200)
       upper[i*length+n]=.126*breath*(Math.sin(t)+.16*Math.sin(2*t)+.06*Math.sin(3*t))
       const phase=omega*n
-      const env=Math.min(1,n/180,(length-n)/900)*(.24+.21*Math.exp(-5*n/rate))
+      const env=Math.min(1,n/180,(length-n)/900)*(.18+.14*Math.exp(-5*n/rate))
       samples[i*length+n]=env*(Math.sin(phase)+.42*Math.sin(2*phase)+.2*Math.sin(3*phase))
     }
   })
@@ -406,15 +432,63 @@ let view=0
 const wheelHint=$('hint').textContent
 document.querySelectorAll('nav button').forEach((button,i)=>{
   button.onclick=()=>{
+    mapDegree=priorDegree=null
     view=i
     document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
     for(const el of document.querySelectorAll('#wheel > :not(#map)'))el.style.display=i?'none':''
     $('map').hidden=!i
-    $('hint').textContent=[wheelHint,'Read left to right. Home leads to preparation, then tension pulls back home. Colours show each chord’s role here.','Follow two ways home. The upper phrase goes straight to IV or iv. The lower phrase takes a longer way through the sixth degree.'][i]
+    $('hint').textContent=[wheelHint,'Read left to right. Home leads to preparation, then tension pulls back home. Colours show each chord’s role here.','Follow two ways home. The upper phrase goes straight to IV or iv. The lower phrase takes a longer way through the sixth degree.','Tap a bright chord to cue it in this key. Follow preparation to tension and back home. Dim chords are outside the loop.'][i]
     draw()
   }
 })
+// The map keeps degree positions fixed across keys. The third and
+// leading-tone chords provide context even though the loop omits them.
+let priorDegree=null, mapDegree=null
+function regionMap(step){
+  const [home,iv,v,,six,two]=sequence
+  const minor=key>=12
+  const third=upperLine(key)[4].name
+  const seventh=upperLine(key)[2].name
+  const nodes=[
+    [100,148,home,0,0],[68,47,iv,1,1],[132,47,v,2,2],
+    [54,148,six,0,4],[31,84,two,1,5],
+    [146,148,{symbol:minor?'III':'iii',chord:third+(minor?'':'m')},0],
+    [169,84,{symbol:'vii°',chord:seventh+'°'},2]
+  ]
+  const index=[0,1,2,0,3,4,2][step]
+  if(mapDegree!==index){priorDegree=mapDegree;mapDegree=index}
+  if(!voice)priorDegree=null
+  let svg='<svg viewBox="0 0 200 200" role="img" aria-label="Preparation, dominant and tonic regions">'
+  const regions=[
+    ['M6 116H194V180Q194 186 188 186H12Q6 186 6 180Z',100,178,'TONIC · HOME'],
+    ['M6 107V14Q6 8 12 8H96V107Z',51,21,'PREDOMINANT'],
+    ['M104 107V8H188Q194 8 194 14V107Z',149,21,'DOMINANT']
+  ]
+  regions.forEach(([d,x,y,title],i)=>{
+    svg+='<path d="'+d+'" stroke="'+colors[i]+'" stroke-opacity=".35" fill="'+colors[i]+'" fill-opacity=".06"/><text x="'+x+'" y="'+y+'" fill="'+colors[i]+'" font-weight="700">'+title+'</text>'
+  })
+  const paths=[[0,1,2,0],[0,3,4,2,0]]
+  for(const path of paths){
+    const points=path.map(i=>nodes[i].slice(0,2).join(',')).join(' ')
+    svg+='<polyline points="'+points+'" fill="none" stroke="#718485" stroke-width=".8" stroke-dasharray="2 2"/>'
+  }
+  if(priorDegree!==null){
+    const [x,y]=nodes[priorDegree],[u,v]=nodes[index]
+    svg+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+colors[functions[step]]+'" stroke-width="1.7"/>'
+  }
+  nodes.forEach(([x,y,n,role,slot],i)=>{
+    const color=colors[role],lit=i===index
+    const action=slot==null?'opacity=".58"':'data-slot="'+slot+'" style="cursor:pointer"'
+    svg+='<g '+action+' transform="translate('+x+' '+y+')" fill="'+(lit?'#101618':color)+'"><circle r="16" stroke="'+color+'" fill="'+(lit?color:'#142023')+'"/><text y="-4">'+n.symbol+'</text><text class="chord" y="7">'+n.chord+'</text></g>'
+  })
+  $('map').innerHTML=svg+'</svg>'
+}
+$('map').onclick=e=>{
+  const node=e.target.closest('[data-slot]')
+  if(node)choose(key,Number(node.dataset.slot))
+}
 function drawMap(step){
+  if(view===3)return regionMap(step)
   if(!view)return
   const role=view===1
   const coords=role?[[34,76],[100,76],[166,100],[34,76],[34,126],[100,126],[166,100]]:
