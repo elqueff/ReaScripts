@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<index version="1" name="elqueff Scripts" commit="f484961c3d9ebd8948a98db291b6a593c11690c4">
+  <category name="ReaScripts/Items">
+    <reapack name="elqueff_Set time selection to selected items.lua" type="script" desc="Set time selection to selected items">
+      <version name="1.0" author="elqueff" time="2026-12-16T15:04:21+01:00">
+        <changelog>Initial release</changelog>
+        <source main="main">https://github.com/elqueff/ReaScripts/raw/f484961c3d9ebd8948a98db291b6a593c11690c4/ReaScripts/Items/elqueff_Set%20time%20selection%20to%20selected%20items.lua</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="ReaScripts/Tracks">
+    <reapack name="elqueff_Reset selected track pans.lua" type="script" desc="Reset selected track pans">
+      <version name="1.0" author="elqueff" time="2026-12-16T15:04:21+01:00">
+        <changelog>Initial release</changelog>
+        <source main="main">https://github.com/elqueff/ReaScripts/raw/f484961c3d9ebd8948a98db291b6a593c11690c4/ReaScripts/Tracks/elqueff_Reset%20selected%20track%20pans.lua</source>
+      </version>
+    </reapack>
+  </category>
+</index>
