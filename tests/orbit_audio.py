@@ -19,7 +19,7 @@ with sync_playwright() as pw:
  return Math.round(69+12*Math.log2(hz/440))
  })
  }""")
- for i in range(24):
+ for i in range(38):
   p.wait_for_function(f'beat()>{2*i+0.88}')
   heard,expected,step,wheel=p.evaluate("""()=>[
     measured(), [sequence[stepAt(beat())].midi,voice.line[stepAt(beat())].midi],
@@ -29,7 +29,17 @@ with sync_playwright() as pw:
   assert heard==expected and step==wheel,(i,heard,expected,step,wheel)
   print(i,step,heard,flush=True)
   if i==5:p.select_option('#target','1')
-  if i==15:
+  if 7<=i<28:
+   # Independently check three full G major loops, including the first
+   # note after each wrap, against the written music and visible step.
+   j=i%7
+   assert step==["G","C","D","G","Em","Am","D"][j]
+   assert heard==[[31,67],[36,67],[38,66],[31,67],[28,71],[33,72],[38,69]][j]
+   assert p.get_attribute("#steps .on","data-step")==str(j)
+  if i==6:
+   assert p.evaluate("""voice.source.buffer.length===7*voice.approach.buffer.length
+       && voice.source.loop && !voice.approach.loop && voice.source.loopStart===0""")
+  if i==29:
    # A second control can queue a change before a slider drag commits.
    p.evaluate("document.getElementById('tempo').value=96")
    p.dispatch_event('#tempo','input')

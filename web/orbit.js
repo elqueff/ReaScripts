@@ -99,13 +99,10 @@ function teach(step,time,line,bass){
 }
 
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render(target,line,pickup=false,tempo=Number($("tempo").value)) {
+function render(target,line,tempo=Number($("tempo").value),pickup=false) {
   const rate=24000, length=Math.round(rate*120/tempo)
-  const bass=notes(target)
-  if(pickup){
-    bass.unshift(bass[6])
-    line=[line[2],...line]
-  }
+  const bass=pickup ? [notes(target)[6]] : notes(target)
+  if(pickup)line=[line[2]]
   const buffer=audio.createBuffer(2,length*bass.length,rate)
   const samples=buffer.getChannelData(0)
   const upper=buffer.getChannelData(1)
@@ -123,11 +120,15 @@ function render(target,line,pickup=false,tempo=Number($("tempo").value)) {
   })
   return buffer
 }
+function stopVoice(part,when=0){
+  part.source.stop(when)
+  part.approach?.stop(when)
+}
 function release(now){
   if(!voice)return
   voice.gain.gain.cancelAndHoldAtTime(now)
   voice.gain.gain.linearRampToValueAtTime(0,now+.012)
-  voice.source.stop(now+.013)
+  stopVoice(voice,now+.013)
   voice=null
 }
 // The meter keeps counting independently of where we enter the seven-note phrase.
@@ -195,7 +196,7 @@ function settle(now=audio?.currentTime){
   key=pending.target
   shift=pending.shift
   arrival=pending.arrival
-  voice.source.stop()
+  stopVoice(voice)
   voice=pending.voice
   pending=null
   $('pending').textContent=''
@@ -204,7 +205,7 @@ function settle(now=audio?.currentTime){
 function cancel(){
   settle()
   if(!pending)return
-  pending.voice.source.stop()
+  stopVoice(pending.voice)
   voice.gain.gain.cancelScheduledValues(pending.at)
   pending=null
   $('pending').textContent=''
@@ -233,11 +234,9 @@ function choose(target,goal=null){
   const before=stepAt(boundary-1)
   const pickup=fixed?.goal===0 && fixed.distance===1
   const line=upperLine(target,pickup?2:entry,voice.line[before].midi)
-  // Prefix the normal loop with a single V featuring the leading tone.
-  // Only this approach uses scale degree 7 instead of 2 in the upper part.
   // A slider drag previews a new tempo. A queued source must use the
   // running transport until the change event rebuilds both voices.
-  const buffer=render(target,line,pickup,bpm)
+  const buffer=render(target,line,bpm)
   const liveLine=line.slice()
   if(pickup)liveLine[6]=line[2]
   const nextShift=(entry+7-boundary/2%7)%7
@@ -246,11 +245,22 @@ function choose(target,goal=null){
   source.buffer=buffer
   source.loop=true
   routeAudio(source,gain)
-  if(pickup)source.loopStart=buffer.duration/8
-  const late=Math.max(0,audio.currentTime-at)
-  source.start(at,(pickup?0:entry*buffer.duration/7)+late)
+  // The approach replaces slot seven of the outgoing phrase. It must
+  // never become an eighth slot in the repeating audio.
+  let approach=null
+  const slot=buffer.duration/7
+  if(pickup){
+    approach=audio.createBufferSource()
+    approach.buffer=render(target,line,bpm,true)
+    approach.connect(gain)
+    approach.start(at,Math.max(0,audio.currentTime-at))
+    approach.stop(at+slot)
+  }
+  const loopAt=pickup ? at+slot : at
+  const late=Math.max(0,audio.currentTime-loopAt)
+  source.start(loopAt,((pickup?0:entry*slot)+late)%buffer.duration)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,firstBeat:boundary,line:liveLine,normal:pickup?line:null,restoreAt:boundary+2}}
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,approach,gain,firstBeat:boundary,line:liveLine,normal:pickup?line:null,restoreAt:boundary+2}}
   draw()
 }
 function showCue(){
