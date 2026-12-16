@@ -4,7 +4,7 @@ Tap **C**. You hear C F G C A D G, then the first C again. Each note lasts two b
 
 Tap **G** while F is sounding. That F becomes C because both are the fourth note of their respective major scales. The next note is D, the fifth in G. The clock keeps running. Stop returns to the beginning.
 
-The inner ring shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. You hear only their bass notes, so the chord colours are implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
+The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. You hear only their bass notes, so the chord colours are implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
 
 ## What to try next
 

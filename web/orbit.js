@@ -65,6 +65,7 @@ function start(){
 keys.forEach((name,i)=>{
   const button=document.createElement('button')
   button.textContent=name
+  button.setAttribute('aria-label','Play in '+name+' major')
   button.style.left=50+42*Math.sin(i*Math.PI/6)+'%'
   button.style.top=50-42*Math.cos(i*Math.PI/6)+'%'
   button.onclick=()=>{ key=i; start() }
@@ -77,20 +78,70 @@ function draw(){
   $('pitch').textContent=notes(key)[step].pitch
   $('degree').textContent=numerals[degrees[step]-1]+' · '+(step+1)+'/7'
   $('play').textContent=voice?'■　Stop':'▶　Play loop'
-  Array.from($('keys').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===key))
+  const spellings=new Map(notes(key).map(n=>[n.midi%12,n.name]))
+  Array.from($('keys').children).forEach((b,i)=>{
+    b.setAttribute('aria-pressed',i===key)
+    b.textContent=spellings.get(i*7%12) ?? keys[i]
+  })
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
   $('steps').innerHTML=notes(key).map(({name},i)=>
     '<div style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+numerals[degrees[i]-1]+'<b>'+name+'</b></div>').join('')
-  $('path').innerHTML='<circle r="51" fill="none" stroke="#526462"/>'+degrees.map((d,i)=>{
-    const c=colors[functions[i]],active=step===i
-    return '<g transform="translate('+51*Math.sin(i*2*Math.PI/7)+' '+(-51*Math.cos(i*2*Math.PI/7))+')"><circle r="9" stroke="'+c+'" fill="'+(active?c:'#101618')+'"/><text y="2.5" font-size="7" text-anchor="middle" fill="'+(active?'#101618':c)+'">'+numerals[d-1]+'</text></g>'
-  }).join('')
+  lightBass(beat())
+}
+
+const trail = $('path')
+let active = null, onset = 0, lastStep = -1
+function point(index){
+  return [84*Math.sin(index*Math.PI/6), -84*Math.cos(index*Math.PI/6)]
+}
+function connect(from,to){
+  const [x,y]=point(from), [u,v]=point(to)
+  // Bend wider leaps around the pitch display.
+  const length=Math.hypot(u-x,v-y)
+  const side=Math.sign(x*v-y*u)||1
+  const bend=length>140?105:24
+  const cx=(x+u)/2+side*(v-y)*bend/length
+  const cy=(y+v)/2-side*(u-x)*bend/length
+  trail.setAttribute('d','M '+x+' '+y+' Q '+cx+' '+cy+' '+u+' '+v)
+}
+function lightBass(position){
+  if(!voice){
+    active?.classList.remove('sounding')
+    active=null
+    lastStep=-1
+    trail.removeAttribute('d')
+    return
+  }
+  const count=Math.floor(position/2), step=count%7
+  // Seven semitones per fifth. Multiplying by seven also reverses that mapping mod 12.
+  const index=(key+7*natural[degrees[step]-1])%12
+  const buttons=Array.from($('keys').children)
+  const next=buttons[index]
+  if(active!==next || lastStep!==count){
+    onset=count===lastStep ? position : count*2
+    if(active && active!==next && count-lastStep<=1) connect(buttons.indexOf(active),index)
+    else trail.removeAttribute('d')
+    active?.classList.remove('sounding')
+    active=next
+    active.classList.add('sounding')
+    const tone=colors[functions[step]]
+    active.style.setProperty('--tone',tone)
+    trail.style.stroke=trail.style.color=tone
+    lastStep=count
+  }
+  const phase=(position-onset)/(2*count+2-onset)
+  active.style.setProperty('--light', (100-48*phase)+'%')
+  active.style.setProperty('--glow', (85-80*phase)+'%')
+  trail.style.strokeDashoffset=Math.max(0,1-phase*8)
+  trail.style.opacity=1-phase
 }
 $('play').onclick=()=>{if(voice){release(audio.currentTime);draw()}else start()}
 $('tempo').oninput=()=>{ $('speed').textContent=$('tempo').value+' BPM' }
 $('tempo').onchange=()=>{if(voice)start()}
 function tick(){
-  if(previous!==Math.floor(beat()))draw()
+  const position=beat()
+  if(previous!==Math.floor(position))draw()
+  else if(voice)lightBass(position)
   requestAnimationFrame(tick)
 }
 draw()
