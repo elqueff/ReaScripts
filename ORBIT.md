@@ -4,7 +4,7 @@ Tap **C**. The bass plays C F G C A D G, then the first C again. Each note lasts
 
 Choose **Now** and tap **G** while F is sounding. That F becomes C because both are the fourth note of their respective major scales. The next note is D, the fifth in G. The clock keeps running. Stop returns to the beginning.
 
-The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. Two notes suggest each chord, so some chord colours remain implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
+The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. Two notes suggest each chord, so some chord colours remain implied. The bass stays within E1 to G2 and sometimes jumps an octave relative to a rising scale.
 
 ## Hear the two lines
 
@@ -14,7 +14,9 @@ Choose **Upper alone** and sing C C B C E F D. Switch to **Bass alone**, then **
 - F to G in the bass against C to B above is **contrary motion**. Each line moves in the opposite direction.
 - The upper B rises to C on the next chord. In minor, Orbit raises the seventh degree here to keep that half-step pull home.
 
-This is a composed note-against-note exercise with one upper line adapted to major and minor. At a cue, Orbit picks a close octave for the incoming melody. A spontaneous jump can still produce a leap or parallel perfect intervals. This is not a strict species counterpoint checker.
+Orbit treats that melody as a starting point. At each change it compares chord tones above different octaves of the written bass root. It favours small steps, held notes and contrary motion, penalizes parallel fifths and octaves, and checks the move back into the loop. The one-time dominant before a new loop resolves its leading tone up by a semitone. Larger leaps can still occur, especially across distant keys.
+
+The search caches the best seven-step cycle for each opening pair. Run `python tests/leading.py` against the local server to compare the original and adaptive approaches from the same starting notes. `node tests/voice_budget.js` estimates search costs for hypothetical larger ensembles without audio or loop closure.
 
 ## Cue the player
 

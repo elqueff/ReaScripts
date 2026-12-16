@@ -101,12 +101,12 @@ function teach(step,time,line,bass){
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
 function render(target,line,tempo=Number($("tempo").value),pickup=false) {
   const rate=24000, length=Math.round(rate*120/tempo)
-  const bass=pickup ? [notes(target)[6]] : notes(target)
-  if(pickup)line=[line[2]]
+  const bass=pickup ? [pickup.low] : line.map(pair=>pair.low)
+  if(pickup)line=[pickup]
   const buffer=audio.createBuffer(2,length*bass.length,rate)
   const samples=buffer.getChannelData(0)
   const upper=buffer.getChannelData(1)
-  bass.forEach(({midi},i)=>{
+  bass.forEach((midi,i)=>{
     const high=2*Math.PI*440*2**((line[i].midi-69)/12)/rate
     const omega=2*Math.PI*440*2**((midi-69)/12)/rate
     for(let n=0;n<length;n++){
@@ -219,7 +219,7 @@ function choose(target,goal=null){
     arrival=null
     if(goal!==null)shift=goal
     key=target
-    start()
+    start(true)
     return
   }
   if(target===key && goal===null){draw();return}
@@ -233,12 +233,13 @@ function choose(target,goal=null){
   const entry=route?.entry ?? stepAt(boundary)
   const before=stepAt(boundary-1)
   const pickup=fixed?.goal===0 && fixed.distance===1
-  const line=upperLine(target,pickup?2:entry,voice.line[before].midi)
+  const outgoing=voice.normal && boundary-1>=voice.restoreAt ? voice.normal : voice.line
+  const {line,approach:pickupPair}=lead(target,entry,outgoing[before],pickup)
   // A slider drag previews a new tempo. A queued source must use the
   // running transport until the change event rebuilds both voices.
   const buffer=render(target,line,bpm)
   const liveLine=line.slice()
-  if(pickup)liveLine[6]=line[2]
+  if(pickup)liveLine[6]=pickupPair
   const nextShift=(entry+7-boundary/2%7)%7
   const landing=route ? {end:boundary+2*(route.distance+1),path:route.path,goal:fixed?.goal,landAt:boundary+2*route.distance} : null
   const source=audio.createBufferSource(), gain=audio.createGain()
@@ -251,7 +252,7 @@ function choose(target,goal=null){
   const slot=buffer.duration/7
   if(pickup){
     approach=audio.createBufferSource()
-    approach.buffer=render(target,line,bpm,true)
+    approach.buffer=render(target,line,bpm,pickupPair)
     approach.connect(gain)
     approach.start(at,Math.max(0,audio.currentTime-at))
     approach.stop(at+slot)
@@ -287,12 +288,16 @@ $('when').onchange=$('land').onchange=()=>{
   if(pending)choose(pending.target,pending.goal)
   else showCue()
 }
-function start(){
+function start(revoice=false){
   audio ??= new AudioContext()
   audio.resume()
   const step=stepAt(beat())
-  const line=upperLine(key,step,voice?.line[step].midi)
+  const pickup=voice?.normal && !revoice && beat()<voice.restoreAt
+  const normal=voice?.normal ?? voice?.line
+  const line=voice && !revoice ? normal : lead(key,step,voice?.line[step]).line
   const buffer=render(key,line)
+  const temporary=pickup?voice.line:null
+  const single=pickup?render(key,line,840/buffer.duration,temporary[6]):null
   const now=audio.currentTime
   const position=voice ? (now-origin)*bpm/60 : 0
   release(now)
@@ -305,8 +310,18 @@ function start(){
   gain.gain.setValueAtTime(0,now)
   gain.gain.linearRampToValueAtTime(1,now+.012)
   routeAudio(source,gain)
-  source.start(now,offsetAt(position)*buffer.duration)
-  voice={source,gain,line,firstBeat:position}
+  if(single && stepAt(position)===6){
+    const approach=audio.createBufferSource()
+    approach.buffer=single
+    approach.connect(gain)
+    const offset=position%2*60/bpm
+    approach.start(now,offset)
+    source.start(now+single.duration-offset)
+    voice={source,approach,gain,line:temporary,normal:line,firstBeat:position,restoreAt:Math.floor(position/2)*2+2}
+  }else{
+    source.start(now,offsetAt(position)*buffer.duration)
+    voice={source,gain,line,firstBeat:position}
+  }
   draw()
 }
 function point(index){
@@ -333,7 +348,8 @@ function draw(position=visibleBeat()){
   const time=Math.floor(position), step=stepAt(time)
   if(voice?.normal && position>=voice.restoreAt){voice.line=voice.normal;voice.normal=null}
   previous=time
-  sequence=notes(key)
+  const sounding=voice?.line ?? lead(key).line
+  sequence=notes(key).map((chord,i)=>rootAt(chord,sounding[i]))
   // Keep the notes already heard this pass. Preview only scheduled slots
   // that retain their place in the loop. Free jumps start a new phrase.
   const pass=Math.floor((time/2+shift)/7)
@@ -341,7 +357,7 @@ function draw(position=visibleBeat()){
   historyPass=pass
   historyShift=shift
   const progression=sequence.slice()
-  const line=(voice?.line ?? upperLine(key)).slice()
+  const line=sounding.slice()
   const owners=sequence.map(()=>key)
   if(voice)heardSlots[step]={bass:sequence[step],upper:line[step],owner:key}
   for(let i=0;i<step;i++){
@@ -356,7 +372,7 @@ function draw(position=visibleBeat()){
     for(let i=step+1;i<7;i++){
       const slot=Math.floor(time/2)+i-step
       if(slot*2<pending.voice.firstBeat)continue
-      progression[i]=future[i]
+      progression[i]=rootAt(future[i],pending.voice.line[i])
       line[i]=pending.voice.line[i]
       owners[i]=pending.target
     }
@@ -364,7 +380,7 @@ function draw(position=visibleBeat()){
   $('key').textContent=keys[key]+(key>=12?' minor':' major')
   $('dim').hidden=key<12
   $('dim').textContent=key>=12?sequence[5].chord:''
-  $('pitch').textContent=notes(key)[step].pitch
+  $('pitch').textContent=sequence[step].pitch
   $('degree').textContent=progression[step].symbol+' · '+(step+1)+'/7'
   $('play').textContent=voice?'■　Stop':'▶　Play loop'
   const spellings=new Map(sequence.map(n=>[n.node,n.chord]))

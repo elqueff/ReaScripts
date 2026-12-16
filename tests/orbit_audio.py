@@ -34,7 +34,7 @@ with sync_playwright() as pw:
    # note after each wrap, against the written music and visible step.
    j=i%7
    assert step==["G","C","D","G","Em","Am","D"][j]
-   assert heard==[[31,67],[36,67],[38,66],[31,67],[28,71],[33,72],[38,69]][j]
+   assert heard==[[43,67],[36,67],[38,66],[31,67],[28,71],[33,72],[38,69]][j]
    assert p.get_attribute("#steps .on","data-step")==str(j)
   if i==6:
    assert p.evaluate("""voice.source.buffer.length===7*voice.approach.buffer.length
