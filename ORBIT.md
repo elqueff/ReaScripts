@@ -1,10 +1,20 @@
-# Orbit · a bass line you can steer
+# Orbit · two-part counterpoint
 
-Tap **C**. You hear C F G C A D G, then the first C again. Each note lasts two beats. The white dots count four beats to a bar. Seven notes take fourteen beats, so every other pass starts halfway through a bar. Two passes fill seven bars.
+Tap **C**. The bass plays C F G C A D G, then the first C again. Each note lasts two beats. The white dots count four beats to a bar. Seven notes take fourteen beats, so every other pass starts halfway through a bar. Two passes fill seven bars.
 
-Tap **G** while F is sounding. That F becomes C because both are the fourth note of their respective major scales. The next note is D, the fifth in G. The clock keeps running. Stop returns to the beginning.
+Choose **Now** and tap **G** while F is sounding. That F becomes C because both are the fourth note of their respective major scales. The next note is D, the fifth in G. The clock keeps running. Stop returns to the beginning.
 
-The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. You hear only their bass notes, so the chord colours are implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
+The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. Two notes suggest each chord, so some chord colours remain implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
+
+## Hear the two lines
+
+Choose **Upper alone** and sing C C B C E F D. Switch to **Bass alone**, then **Both voices** without stopping. The blue and green curves show the shape of each line on separate scales.
+
+- C to F in the bass while the upper C repeats is **oblique motion**. The repeated pitch changes its role from root to fifth.
+- F to G in the bass against C to B above is **contrary motion**. Each line moves in the opposite direction.
+- The upper B rises to C on the next chord. In minor, Orbit raises the seventh degree here to keep that half-step pull home.
+
+This is a composed note-against-note exercise with one upper line adapted to major and minor. At a cue, Orbit picks a close octave for the incoming melody. A spontaneous jump can still produce a leap or parallel perfect intervals. This is not a strict species counterpoint checker.
 
 ## Cue the player
 

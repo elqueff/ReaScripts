@@ -15,9 +15,25 @@ with sync_playwright() as pw:
     assert page.evaluate("plan(0,notes(0)[4],1).path")=="Am → D → G"
     page.select_option("#when","now")
     page.click("#play")
+    assert page.evaluate("voice.line.map(n=>n.name).join('')")=="CCBCEFD"
+    assert page.evaluate("""Array.from({length:24},(_,i)=>i).every(k=>{
+        const top=upperLine(k), bass=notes(k)
+        return top.every((n,i)=>{
+          const gap=(n.midi-bass[i].midi)%12
+          return [0,3,4,7].includes(gap) && n.midi>bass[i].midi &&
+            Math.abs(n.midi-top[(i+1)%7].midi)<=4 && !n.name.includes('undefined')
+        })
+    })""")
+    assert page.evaluate("voice.source.buffer.getChannelData(1).some(x=>x>0.08)")
+    for mode,muted in [("upper",0),("bass",1)]:
+        page.select_option("#listen",mode)
+        page.wait_for_function(f"parts[{muted}].gain.value<0.01 && parts[{1-muted}].gain.value>0.99")
+    page.select_option("#listen","both")
+    page.wait_for_function("parts.every(p=>p.gain.value>0.99)")
     assert page.inner_text(".sounding") == "C"
     assert not page.get_attribute("#path", "d")
     page.wait_for_function("beat()>2.4")
+    assert "Oblique" in page.inner_text("#lesson")
     assert page.inner_text(".sounding") == "F"
     assert page.get_attribute("#path", "d")
     page.wait_for_function("beat()>3.3")

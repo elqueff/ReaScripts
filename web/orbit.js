@@ -27,14 +27,86 @@ function notes(key) {
 }
 let key=0, bpm=96, audio, voice, origin=0, previous=-1
 const beat = () => voice ? (audio.currentTime-origin)*bpm/60 : 0
+// One note against one. Scale degrees 1 1 7 1 3 4 2, with a raised
+// leading tone in minor. Choose the closest register at a live entry.
+function upperLine(target,entry=0,previousPitch=62){
+  const root=notes(target)[0]
+  const intervals=[0,0,-1,0,target>=12?3:4,5,2]
+  const letter='CDEFGAB'.indexOf(root.name[0])
+  const candidates=[48,60,72].map(base=>base+root.midi%12)
+    .filter(n=>n>=54 && n<=76)
+  const tonic=candidates.sort((a,b)=>Math.abs(a+intervals[entry]-previousPitch)-Math.abs(b+intervals[entry]-previousPitch))[0]
+  return intervals.map((delta,i)=>{
+    const midi=tonic+delta
+    const l=(letter+[0,0,6,0,2,3,1][i])%7
+    const accidental=(midi-natural[l]+12)%12
+    const name='CDEFGAB'[l]+({0:'',1:'♯',2:'𝄪',11:'♭'}[accidental])
+    return {midi,name}
+  })
+}
+
+// Store independent parts in two channels and mix to the centre.
+// Solo switches affect both the live loop and any queued transition.
+let parts
+function routeAudio(source,gain){
+  if(!parts){
+    parts=[audio.createGain(),audio.createGain()]
+    parts.forEach(part=>part.connect(audio.destination))
+    mixParts()
+  }
+  const split=audio.createChannelSplitter(2)
+  source.connect(gain).connect(split)
+  parts.forEach((part,i)=>split.connect(part,i))
+}
+function mixParts(){
+  const choice=$('listen').value
+  parts?.forEach((part,i)=>part.gain.setTargetAtTime(
+    choice==='both'||choice===['bass','upper'][i]?1:0,audio.currentTime,.008))
+}
+$('listen').onchange=mixParts
+
+let lastPair, lastCount, lesson=''
+function teach(step,time){
+  const line=voice?.line ?? upperLine(key)
+  const top=line[step], low=sequence[step]
+  const count=Math.floor(time/2)
+  if(!voice || !lastPair || count-lastCount>1){
+    lesson='Listen for two melodies. Try each one alone, then together.'
+  }else if(lastCount!==count || lastPair.top!==top.midi || lastPair.low!==low.midi){
+    const a=top.midi-lastPair.top, b=low.midi-lastPair.low
+    if(a*b<0)lesson='Contrary motion · One line rises while the other falls.'
+    else if(!a && !b)lesson='Both notes repeat. Listen for their new place in the phrase.'
+    else if(!a || !b)lesson='Oblique motion · The '+(!a?'upper note':'bass')+' stays while the other line moves.'
+    else if(a===b)lesson='Parallel motion · Both lines move the same distance together.'
+    else lesson='Similar motion · Both lines move in the same direction by different amounts.'
+  }
+  lastPair=voice?{top:top.midi,low:low.midi}:null
+  lastCount=count
+  $('lesson').textContent=lesson
+  $('lines').innerHTML=[line,sequence].map((row,r)=>{
+    const pitches=row.map(n=>n.midi)
+    const mid=(Math.max(...pitches)+Math.min(...pitches))/2
+    const y=n=>r*50+33-(n.midi-mid)*(r?1.7:3)
+    const points=row.map((n,i)=>(i*60+30)+','+y(n)).join(' ')
+    const color=r?'#bdf899':'#83d6fa'
+    return '<g fill="'+color+'"><polyline fill="none" stroke="'+color+'" opacity=".65" stroke-width="2" points="'+points+'"/>'+row.map((n,i)=>
+      '<circle cx="'+(i*60+30)+'" cy="'+y(n)+'" r="'+(i===step?6:3)+'"/><text x="'+(i*60+30)+'" y="'+(r*50+13)+'">'+n.name+'</text>').join('')+'</g>'
+  }).join('')
+}
+
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render(target=key) {
+function render(target,line) {
   const rate=24000, length=Math.round(rate*120/Number($("tempo").value))
-  const buffer=audio.createBuffer(1,length*7,rate)
+  const buffer=audio.createBuffer(2,length*7,rate)
   const samples=buffer.getChannelData(0)
+  const upper=buffer.getChannelData(1)
   notes(target).forEach(({midi},i)=>{
+    const high=2*Math.PI*440*2**((line[i].midi-69)/12)/rate
     const omega=2*Math.PI*440*2**((midi-69)/12)/rate
     for(let n=0;n<length;n++){
+      const t=high*n
+      const breath=Math.min(1,n/600,(length-n)/1200)
+      upper[i*length+n]=.126*breath*(Math.sin(t)+.16*Math.sin(2*t)+.06*Math.sin(3*t))
       const phase=omega*n
       const env=Math.min(1,n/180,(length-n)/900)*(.24+.21*Math.exp(-5*n/rate))
       samples[i*length+n]=env*(Math.sin(phase)+.42*Math.sin(2*phase)+.2*Math.sin(3*phase))
@@ -110,22 +182,23 @@ function choose(target,goal=null){
     return
   }
   if(target===key && goal===null)return
-  const buffer=render(target)
   const position=beat()
   const boundary=2*(Math.floor(position/2)+1)
   const at=origin+boundary*60/bpm
   const route=mode==='lead' || goal!==null
     ? plan(key,notes(key)[stepAt(position)],target,goal??0) : null
   const entry=route?.entry ?? stepAt(boundary)
+  const line=upperLine(target,entry,voice.line[stepAt(position)].midi)
+  const buffer=render(target,line)
   const nextShift=(entry+7-boundary/2%7)%7
   const landing=route ? {end:boundary+2*(route.distance+1),path:route.path} : null
   const source=audio.createBufferSource(), gain=audio.createGain()
   source.buffer=buffer
   source.loop=true
-  source.connect(gain).connect(audio.destination)
+  routeAudio(source,gain)
   source.start(at,entry*buffer.duration/7)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain}}
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,line}}
   showCue()
 }
 function showCue(){
@@ -143,7 +216,9 @@ $('when').onchange=()=>{if(pending)choose(pending.target,pending.goal)}
 function start(){
   audio ??= new AudioContext()
   audio.resume()
-  const buffer=render()
+  const step=stepAt(beat())
+  const line=upperLine(key,step,voice?.line[step].midi)
+  const buffer=render(key,line)
   const now=audio.currentTime
   const position=voice ? (now-origin)*bpm/60 : 0
   release(now)
@@ -155,9 +230,9 @@ function start(){
   source.loop=true
   gain.gain.setValueAtTime(0,now)
   gain.gain.linearRampToValueAtTime(1,now+.012)
-  source.connect(gain).connect(audio.destination)
+  routeAudio(source,gain)
   source.start(now,offsetAt(position)*buffer.duration)
-  voice={source,gain}
+  voice={source,gain,line}
   draw()
 }
 function point(index){
@@ -199,6 +274,7 @@ function draw(){
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
   $('steps').innerHTML=progression.map(({chord,symbol},i)=>
     '<button data-step="'+i+'" style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></button>').join('')
+  teach(step,time)
   drawMap(step)
   lightBass(beat())
 }
