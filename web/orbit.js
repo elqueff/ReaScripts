@@ -63,12 +63,16 @@ function mixParts(){
   parts?.forEach((part,i)=>part.gain.setTargetAtTime(
     choice==='both'||choice===['bass','upper'][i]?1:0,audio.currentTime,.008))
 }
-$('listen').onchange=mixParts
+$('listen').onchange=()=>{mixParts();draw()}
 
 let lastPair, lastCount, lesson=''
-function teach(step,time){
-  const line=voice?.line ?? upperLine(key)
+function teach(step,time,line,bass){
   const top=line[step], low=sequence[step]
+  const solo=$('listen').value
+  const pitches=[]
+  if(solo!=='upper')pitches.push('bass '+low.name)
+  if(solo!=='bass')pitches.push('upper '+top.name)
+  $('heard').textContent=voice ? low.chord+' · '+pitches.join(' + ') : 'Ready'
   const count=Math.floor(time/2)
   if(!voice || !lastPair || count-lastCount>1){
     lesson='Listen for two melodies. Try each one alone, then together.'
@@ -83,7 +87,7 @@ function teach(step,time){
   lastPair=voice?{top:top.midi,low:low.midi}:null
   lastCount=count
   $('lesson').textContent=lesson
-  $('lines').innerHTML=[line,sequence].map((row,r)=>{
+  $('lines').innerHTML=[line,bass].map((row,r)=>{
     const pitches=row.map(n=>n.midi)
     const mid=(Math.max(...pitches)+Math.min(...pitches))/2
     const y=n=>r*50+33-(n.midi-mid)*(r?1.7:3)
@@ -95,8 +99,8 @@ function teach(step,time){
 }
 
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render(target,line,pickup=false) {
-  const rate=24000, length=Math.round(rate*120/Number($("tempo").value))
+function render(target,line,pickup=false,tempo=Number($("tempo").value)) {
+  const rate=24000, length=Math.round(rate*120/tempo)
   const bass=notes(target)
   if(pickup){
     bass.unshift(bass[6])
@@ -179,8 +183,15 @@ function landingOptions(){
   select.disabled=$('when').value!=='lead'
 }
 let pending=null
-function settle(){
-  if(!pending || audio.currentTime<pending.at)return
+function outputTime(){
+  // AudioContext renders ahead of the loudspeakers.
+  return audio.currentTime-(audio.outputLatency||0)
+}
+function visibleBeat(){
+  return voice ? Math.max(voice.firstBeat,(outputTime()-origin)*bpm/60) : 0
+}
+function settle(now=audio?.currentTime){
+  if(!pending || now<pending.at)return
   key=pending.target
   shift=pending.shift
   arrival=pending.arrival
@@ -210,7 +221,7 @@ function choose(target,goal=null){
     start()
     return
   }
-  if(target===key && goal===null){showCue();return}
+  if(target===key && goal===null){draw();return}
   const position=beat()
   const fixed=mode==='lead' && goal===null && $('land').value!=='free'
     ? fixedRoute(position,shift,target,Number($('land').value)) : null
@@ -224,7 +235,9 @@ function choose(target,goal=null){
   const line=upperLine(target,pickup?2:entry,voice.line[before].midi)
   // Prefix the normal loop with a single V featuring the leading tone.
   // Only this approach uses scale degree 7 instead of 2 in the upper part.
-  const buffer=render(target,line,pickup)
+  // A slider drag previews a new tempo. A queued source must use the
+  // running transport until the change event rebuilds both voices.
+  const buffer=render(target,line,pickup,bpm)
   const liveLine=line.slice()
   if(pickup)liveLine[6]=line[2]
   const nextShift=(entry+7-boundary/2%7)%7
@@ -234,19 +247,20 @@ function choose(target,goal=null){
   source.loop=true
   routeAudio(source,gain)
   if(pickup)source.loopStart=buffer.duration/8
-  source.start(at,pickup?0:entry*buffer.duration/7)
+  const late=Math.max(0,audio.currentTime-at)
+  source.start(at,(pickup?0:entry*buffer.duration/7)+late)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,line:liveLine,normal:pickup?line:null}}
-  showCue()
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,firstBeat:boundary,line:liveLine,normal:pickup?line:null,restoreAt:boundary+2}}
+  draw()
 }
 function showCue(){
   if(arrival && beat()>=arrival.end)arrival=null
-  const cue=pending?.arrival ?? arrival
+  const cue=pending ? pending.arrival : arrival
   const marked=cue?.goal
-  document.querySelectorAll('#steps button').forEach((b,i)=>b.classList.toggle('destination',i===marked))
+  document.querySelectorAll('#steps button').forEach((b,i)=>b.classList.toggle('destination',i===marked && (!pending || pending.target===Number(b.dataset.owner))))
   if(marked!=null){
     const left=Math.max(0,Math.ceil((cue.landAt-beat())/2))
-    $('pending').textContent=cue.path+' · Step '+(marked+1)+(left?' in '+left+(left===1?' note':' notes'):' reached')
+    $('pending').textContent=(pending?'Queued · ':'')+cue.path+' · Step '+(marked+1)+(left?' in '+left+(left===1?' note':' notes'):' reached')
     return
   }
   $('pending').textContent=pending
@@ -255,7 +269,7 @@ function showCue(){
 }
 $('steps').onclick=e=>{
   const button=e.target.closest('button')
-  if(button)choose(key,Number(button.dataset.step))
+  if(button)choose(Number(button.dataset.owner),Number(button.dataset.step))
 }
 $('target').onchange=()=>choose(+$('target').value)
 $('when').onchange=$('land').onchange=()=>{
@@ -282,7 +296,7 @@ function start(){
   gain.gain.linearRampToValueAtTime(1,now+.012)
   routeAudio(source,gain)
   source.start(now,offsetAt(position)*buffer.duration)
-  voice={source,gain,line}
+  voice={source,gain,line,firstBeat:position}
   draw()
 }
 function point(index){
@@ -304,19 +318,46 @@ landingOptions()
 const dim=document.createElement('span')
 dim.id='dim'
 $('keys').append(dim)
-function draw(){
-  const time=Math.floor(beat()), step=stepAt(time)
-  if(voice?.normal && step===0){voice.line=voice.normal;voice.normal=null}
+let heardSlots=[], historyPass, historyShift
+function draw(position=visibleBeat()){
+  const time=Math.floor(position), step=stepAt(time)
+  if(voice?.normal && position>=voice.restoreAt){voice.line=voice.normal;voice.normal=null}
   previous=time
   sequence=notes(key)
-  const progression=sequence
+  // Keep the notes already heard this pass. Preview only scheduled slots
+  // that retain their place in the loop. Free jumps start a new phrase.
+  const pass=Math.floor((time/2+shift)/7)
+  if(!voice || historyPass!==pass || historyShift!==shift)heardSlots=[]
+  historyPass=pass
+  historyShift=shift
+  const progression=sequence.slice()
+  const line=(voice?.line ?? upperLine(key)).slice()
+  const owners=sequence.map(()=>key)
+  if(voice)heardSlots[step]={bass:sequence[step],upper:line[step],owner:key}
+  for(let i=0;i<step;i++){
+    const played=heardSlots[i]
+    if(!played)continue
+    progression[i]=played.bass
+    line[i]=played.upper
+    owners[i]=played.owner
+  }
+  if(pending && pending.shift===shift){
+    const future=notes(pending.target)
+    for(let i=step+1;i<7;i++){
+      const slot=Math.floor(time/2)+i-step
+      if(slot*2<pending.voice.firstBeat)continue
+      progression[i]=future[i]
+      line[i]=pending.voice.line[i]
+      owners[i]=pending.target
+    }
+  }
   $('key').textContent=keys[key]+(key>=12?' minor':' major')
   $('dim').hidden=key<12
-  $('dim').textContent=key>=12?progression[5].chord:''
+  $('dim').textContent=key>=12?sequence[5].chord:''
   $('pitch').textContent=notes(key)[step].pitch
   $('degree').textContent=progression[step].symbol+' · '+(step+1)+'/7'
   $('play').textContent=voice?'■　Stop':'▶　Play loop'
-  const spellings=new Map(progression.map(n=>[n.node,n.chord]))
+  const spellings=new Map(sequence.map(n=>[n.node,n.chord]))
   Array.from($('keys').querySelectorAll('button')).forEach((b,i)=>{
     b.setAttribute('aria-pressed',i===key)
     b.textContent=spellings.get(i) ?? keys[i]+(i>=12?'m':'')
@@ -324,11 +365,11 @@ function draw(){
   })
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
   $('steps').innerHTML=progression.map(({chord,symbol},i)=>
-    '<button data-step="'+i+'" style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></button>').join('')
+    '<button data-step="'+i+'" data-owner="'+owners[i]+'" style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></button>').join('')
   showCue()
-  teach(step,time)
+  teach(step,time,line,progression)
   drawMap(step)
-  lightBass(beat())
+  lightBass(position)
 }
 
 let view=0
@@ -405,13 +446,13 @@ function lightBass(position){
   trail.style.strokeDashoffset=Math.max(0,1-phase*8)
   trail.style.opacity=1-phase
 }
-$('play').onclick=()=>{if(voice){cancel();release(audio.currentTime);shift=0;arrival=null;$('target').value=key;draw()}else start()}
+$('play').onclick=()=>{if(voice){cancel();release(audio.currentTime);shift=0;arrival=null;$('target').value=key;landingOptions();draw()}else start()}
 $('tempo').oninput=()=>{ $('speed').textContent=$('tempo').value+' BPM' }
 $('tempo').onchange=()=>{if(voice){settle();const queued=pending;cancel();start();if(queued)choose(queued.target,queued.goal)}}
 function tick(){
-  settle()
-  const position=beat()
-  if(previous!==Math.floor(position))draw()
+  if(voice)settle(outputTime())
+  const position=visibleBeat()
+  if(previous!==Math.floor(position))draw(position)
   else if(voice)lightBass(position)
   requestAnimationFrame(tick)
 }

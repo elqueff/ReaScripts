@@ -41,7 +41,7 @@ nav button[aria-pressed=true]{color:#102017;background:#bdf899;outline:none}
 .landing{display:flex;align-items:center;gap:12px;margin:6px 0}
 #land{width:auto;margin:0}
 #steps button.destination{outline:2px dashed #bdf899;outline-offset:1px}
-#pending{min-height:30px;font-size:14px;color:#bdf899}
+#heard{font-size:14px;font-weight:600}#pending{min-height:30px;font-size:14px;color:#bdf899}
 p{margin-bottom:14px}footer{margin-bottom:18px}
 #map{width:100%;position:absolute;inset:0;container-type:inline-size}
 #map svg{font:6px system-ui;text-anchor:middle;fill:#bac6c7}
@@ -70,7 +70,7 @@ h1{font-size:clamp(30px,4vw,48px)}
 <div class="row controls"><label>Change key<select id="target"></select></label><label>Transition<select id="when"><option value="lead">Lead me there</option><option value="now">Now</option><option value="next">Next note</option></select></label></div>
 <label class="landing">Land on<select id="land"></select></label>
 <div id="pending" role="status"></div>
-<div class="row"><small>4/4 · Half notes</small><div id="beats"><i></i><i></i><i></i><i></i></div></div>
+<div class="row"><small>4/4</small><span id="heard"></span><div id="beats"><i></i><i></i><i></i><i></i></div></div>
 <div id="steps"></div><footer><span style="color:#bdf899">● Tonic</span><span style="color:#83d6fa">● Predominant</span><span style="color:#ffac80">● Dominant</span></footer>
 <div id="duet">
 <div class="row"><small><span style="color:#83d6fa">Upper</span> / <span style="color:#bdf899">Bass</span></small>
@@ -80,4 +80,4 @@ h1{font-size:clamp(30px,4vw,48px)}
 <label class="row">Tempo <output id="speed">96 BPM</output></label>
 <input aria-label="Tempo" type="range" min="48" max="168" value="96" id="tempo">
 <button id="play">▶　Play loop</button></section></main>
-<script src="orbit.js?v=7"></script></html>
+<script src="orbit.js?v=8"></script></html>

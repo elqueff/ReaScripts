@@ -70,7 +70,7 @@ with sync_playwright() as pw:
     page.wait_for_function("key===12")
     assert page.inner_text("#key")=="A minor"
     assert page.inner_text(".sounding")=="E"
-    assert page.locator("#steps b").all_text_contents()==["Am","Dm","E","Am","F","B°","E"]
+    assert page.locator("#steps b").all_text_contents()==["C","F","G","C","Am","Dm","E"]
     for name in ["Functions","Routes","Fifths"]:
         page.get_by_text(name,exact=True).click()
         assert page.is_visible("#map")== (name!="Fifths")
@@ -98,6 +98,8 @@ with sync_playwright() as pw:
     page.select_option("#target","1")
     assert page.inner_text(".sounding")=="Dm"
     assert page.evaluate("pending.arrival.landAt===14")
+    assert page.locator("#steps b").all_text_contents()==["C","F","G","C","Am","Dm","D"]
+    assert page.locator("#lines g").first.locator("text").all_text_contents()[-1]=="F♯"
     page.wait_for_function("beat()>12.1")
     assert page.inner_text(".sounding")=="D"
     assert page.evaluate("voice.line[6].name==='F♯'")
