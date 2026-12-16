@@ -6,13 +6,21 @@ Tap **G** while F is sounding. That F becomes C because both are the fourth note
 
 The horizontal strip shows the musical job of each step in this particular progression. Green feels like home or a substitute for home. Blue prepares the orange dominant, which pulls back home. Lowercase vi and ii mean minor chords. You hear only their bass notes, so the chord colours are implied. The bass stays within E1 to E♭2 and sometimes jumps an octave relative to a rising scale.
 
+## Cue the player
+
+**Lead me there** is the default. Start in C and ask for G while C is sounding. Orbit finishes C, plays Am and D, then lands on G and continues the loop. Am belongs to both keys. Ask while Am is already playing and Orbit goes directly to D, then G. The white dots keep counting throughout.
+
+Tap a chord in the horizontal strip to stay in the same key. Orbit uses the preceding chord in the phrase as a lead-in if needed, then continues from the requested chord. Tonic requests use a cadence. A new request replaces a queued one.
+
+For a new key, Orbit looks for preparation chords shared by the two written loops, then plays the dominant and the new tonic. If there is no shared preparation, it can use the destination’s ii–V–I or ii°–V–i. This is a small rule set. It does not infer a melody or play full chord voicings.
+
 ## Compare the views
 
 **Fifths** places each relative minor inside its major key. Watch Am and Dm light up while the key stays C major. Clicking Am deliberately changes the key. Minor keys use i–iv–V–i–VI–ii°–V, with the raised leading tone implied in V. The dotted ° chord is diminished.
 
 **Functions** groups chords by their role in this phrase. **Routes** separates the short I–IV–V–I path from I–vi–ii–V–I. In C the latter ends with a chain of falling fifths, A–D–G–C. A chord can play a different role in a different phrase. See [Mapping Tonal Harmony](https://mdecks.com/mapharmony.phtml) for the ideas behind these views.
 
-Try **Next note** and select G major while Am is glowing in C. The next chord is Am again, now ii in G, followed by D and G. The same bass note connects the two keys. This is a timing choice. Orbit does not yet search for shared chords automatically.
+Try **Next note** and select G major while Am is glowing in C. The next chord is Am again, now ii in G, followed by D and G. The same bass note connects the two keys. Next note preserves the step number. Lead me there chooses a route instead.
 
 ## What to try next
 

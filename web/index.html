@@ -26,9 +26,9 @@ button:hover{border-color:white;filter:brightness(1.15)}
 h1{font-size:clamp(36px,5vw,58px);letter-spacing:-2px;margin:6px 0}
 p{color:#bfcbca;line-height:1.5;margin:0 0 28px}
 #steps{display:flex;gap:5px;margin:12px 0}
-#steps div{flex:1;background:#1d282b;text-align:center;padding:11px 0;border-radius:7px;border-bottom:3px solid var(--tone);font-size:14px}
+#steps button{min-width:0;border:0;color:inherit;font-weight:400;flex:1;background:#1d282b;text-align:center;padding:11px 0;border-radius:7px;border-bottom:3px solid var(--tone);font-size:14px}
 #steps b{display:block;font-size:19px;margin-top:5px}
-#steps .on{background:var(--tone);color:#101618}
+#steps button:hover{outline:1px solid var(--tone)}#steps .on{background:var(--tone);color:#101618}
 #beats{display:flex;gap:7px}i{width:10px;height:10px;background:#465456;border-radius:50%}i.on{background:#fff}
 #play{width:100%;padding:14px;border-radius:50px;margin-top:22px}
 input{accent-color:#bdf899;width:100%;margin:12px 0}
@@ -56,11 +56,11 @@ p{margin-bottom:14px}footer{margin-bottom:18px}
 <div id="keys"></div><div id="map" hidden></div></div>
 <section><nav><button aria-pressed="true">Fifths</button><button>Functions</button><button>Routes</button></nav><h1 id="key"></h1>
 <p id="hint">Tap a major key outside or its relative minor inside. The outline marks your key. Each chord lights up as its bass note plays.</p>
-<div class="row controls"><label>Change key<select id="target"></select></label><label>Switch on<select id="when"><option value="now">Now</option><option value="next">Next note</option></select></label></div>
+<div class="row controls"><label>Change key<select id="target"></select></label><label>Transition<select id="when"><option value="lead">Lead me there</option><option value="now">Now</option><option value="next">Next note</option></select></label></div>
 <div id="pending" role="status"></div>
 <div class="row"><small>4/4 · Half notes</small><div id="beats"><i></i><i></i><i></i><i></i></div></div>
 <div id="steps"></div><footer><span style="color:#bdf899">● Tonic</span><span style="color:#83d6fa">● Predominant</span><span style="color:#ffac80">● Dominant</span></footer>
 <label class="row">Tempo <output id="speed">96 BPM</output></label>
 <input aria-label="Tempo" type="range" min="48" max="168" value="96" id="tempo">
 <button id="play">▶　Play loop</button></section></main>
-<script src="orbit.js?v=4"></script></html>
+<script src="orbit.js?v=5"></script></html>

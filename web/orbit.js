@@ -49,10 +49,41 @@ function release(now){
   voice.source.stop(now+.013)
   voice=null
 }
+// The meter keeps counting independently of where we enter the seven-note phrase.
+let shift=0, arrival=null
+const stepAt=position=>(Math.floor(position/2)+shift)%7
+const offsetAt=position=>(position/2+shift)%7/7
+
+// Both halves of the loop contain a cadence. Enter at the shortest useful
+// preparation, using a common chord if the source harmony offers one.
+function plan(from,current,to,goal=0){
+  const destination=notes(to)
+  const same=n=>n.node===current.node && (n.node!==24 || n.midi===current.midi)
+  const shared=n=>notes(from).some(old=>old.node===n.node && old.midi===n.midi)
+  let entry=goal
+  if(goal===0 || goal===3){
+    if(same(destination[6]))entry=0
+    else if(same(destination[5]) || (same(destination[1]) && !shared(destination[5])))entry=6
+    else if(same(destination[4]) || shared(destination[5]))entry=5
+    else if(shared(destination[1]))entry=1
+    else if(shared(destination[4]))entry=4
+    else entry=5
+    goal=entry===1?3:0
+  }else{
+    // Cue an existing chord by playing its lead-in from the written phrase.
+    const lead=(goal+6)%7
+    if(!same(destination[lead]))entry=lead
+  }
+  const distance=(goal-entry+7)%7
+  const path=Array.from({length:distance+1},(_,i)=>destination[(entry+i)%7].chord)
+  return {entry,distance,path:[current.chord,...path].join(' → ')}
+}
 let pending=null
 function settle(){
   if(!pending || audio.currentTime<pending.at)return
   key=pending.target
+  shift=pending.shift
+  arrival=pending.arrival
   voice.source.stop()
   voice=pending.voice
   pending=null
@@ -67,29 +98,48 @@ function cancel(){
   pending=null
   $('pending').textContent=''
 }
-function choose(target){
+function choose(target,goal=null){
   cancel()
   $('target').value=target
-  if(!voice || $('when').value==='now'){
+  const mode=$('when').value
+  if(!voice || (mode==='now' && goal===null)){
+    arrival=null
+    if(goal!==null)shift=goal
     key=target
     start()
     return
   }
-  if(target===key)return
+  if(target===key && goal===null)return
   const buffer=render(target)
-  const boundary=2*(Math.floor(beat()/2)+1)
+  const position=beat()
+  const boundary=2*(Math.floor(position/2)+1)
   const at=origin+boundary*60/bpm
+  const route=mode==='lead' || goal!==null
+    ? plan(key,notes(key)[stepAt(position)],target,goal??0) : null
+  const entry=route?.entry ?? stepAt(boundary)
+  const nextShift=(entry+7-boundary/2%7)%7
+  const landing=route ? {end:boundary+2*(route.distance+1),path:route.path} : null
   const source=audio.createBufferSource(), gain=audio.createGain()
   source.buffer=buffer
   source.loop=true
   source.connect(gain).connect(audio.destination)
-  source.start(at,boundary%14*buffer.duration/14)
+  source.start(at,entry*buffer.duration/7)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,at,voice:{source,gain}}
-  $('pending').textContent='Next note → '+$('target').selectedOptions[0].text
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain}}
+  showCue()
+}
+function showCue(){
+  if(arrival && beat()>=arrival.end)arrival=null
+  $('pending').textContent=pending
+    ? pending.arrival?.path ?? 'Next note → '+$('target').selectedOptions[0].text
+    : arrival?.path ?? 'Tap a chord below to lead into it.'
+}
+$('steps').onclick=e=>{
+  const button=e.target.closest('button')
+  if(button)choose(key,Number(button.dataset.step))
 }
 $('target').onchange=()=>choose(+$('target').value)
-$('when').onchange=()=>{if(pending)choose(pending.target)}
+$('when').onchange=()=>{if(pending)choose(pending.target,pending.goal)}
 function start(){
   audio ??= new AudioContext()
   audio.resume()
@@ -106,7 +156,7 @@ function start(){
   gain.gain.setValueAtTime(0,now)
   gain.gain.linearRampToValueAtTime(1,now+.012)
   source.connect(gain).connect(audio.destination)
-  source.start(now,position%14*buffer.duration/14)
+  source.start(now,offsetAt(position)*buffer.duration)
   voice={source,gain}
   draw()
 }
@@ -129,7 +179,8 @@ const dim=document.createElement('span')
 dim.id='dim'
 $('keys').append(dim)
 function draw(){
-  const time=Math.floor(beat()), step=Math.floor(time/2)%7
+  const time=Math.floor(beat()), step=stepAt(time)
+  showCue()
   previous=time
   sequence=notes(key)
   const progression=sequence
@@ -147,7 +198,7 @@ function draw(){
   })
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
   $('steps').innerHTML=progression.map(({chord,symbol},i)=>
-    '<div style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></div>').join('')
+    '<button data-step="'+i+'" style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></button>').join('')
   drawMap(step)
   lightBass(beat())
 }
@@ -204,7 +255,7 @@ function lightBass(position){
     trail.removeAttribute('d')
     return
   }
-  const count=Math.floor(position/2), step=count%7
+  const count=Math.floor(position/2), step=stepAt(position)
   const index=sequence[step].node
   const buttons=$('keys').children
   const next=buttons[index]
@@ -226,9 +277,9 @@ function lightBass(position){
   trail.style.strokeDashoffset=Math.max(0,1-phase*8)
   trail.style.opacity=1-phase
 }
-$('play').onclick=()=>{if(voice){cancel();release(audio.currentTime);$('target').value=key;draw()}else start()}
+$('play').onclick=()=>{if(voice){cancel();release(audio.currentTime);shift=0;arrival=null;$('target').value=key;draw()}else start()}
 $('tempo').oninput=()=>{ $('speed').textContent=$('tempo').value+' BPM' }
-$('tempo').onchange=()=>{if(voice){const queued=pending?.target;cancel();start();if(queued!=null)choose(queued)}}
+$('tempo').onchange=()=>{if(voice){settle();const queued=pending;cancel();start();if(queued)choose(queued.target,queued.goal)}}
 function tick(){
   settle()
   const position=beat()

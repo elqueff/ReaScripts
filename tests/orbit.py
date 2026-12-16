@@ -10,6 +10,10 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:3000/")
     assert page.evaluate("notes(0).map(n=>n.name).join('')") == "CFGCADG"
     assert page.evaluate("notes(6)[1].name") == "C♭"
+    assert page.input_value("#when")=="lead"
+    assert page.evaluate("plan(0,notes(0)[0],1).path")=="C → Am → D → G"
+    assert page.evaluate("plan(0,notes(0)[4],1).path")=="Am → D → G"
+    page.select_option("#when","now")
     page.click("#play")
     assert page.inner_text(".sounding") == "C"
     assert not page.get_attribute("#path", "d")
@@ -58,5 +62,17 @@ with sync_playwright() as pw:
     for i in range(12,24):
         page.select_option("#target",str(i))
         assert page.evaluate("sequence.every(n=>document.querySelector('#keys').children[n.node].textContent===n.chord)")
+    page.click("#play")
+    page.select_option("#when","lead")
+    page.select_option("#target","0")
+    page.select_option("#target","1")
+    assert page.inner_text("#pending")=="C → Am → D → G"
+    for i,name in enumerate(["Am","D","G"],1):
+        page.wait_for_function(f"beat()>{2*i+0.12}")
+        assert page.inner_text(".sounding")==name
+    page.click("#steps button[data-step='4']")
+    page.wait_for_function("beat()>8.1")
+    assert page.inner_text(".sounding")=="Em"
+    assert page.inner_text("#key")=="G major"
     assert not errors, errors
     browser.close()
