@@ -57,6 +57,8 @@ footer{margin:8px 0}
 main{padding-top:2vh}
 h1{font-size:clamp(30px,4vw,48px)}
 #play{margin-top:5px}
+#smooth{margin:5px 0}
+.ends{font-size:12px;color:#b1bfbe;margin-bottom:8px}
 </style>
 <header><strong>◉ ORBIT</strong> Two-part counterpoint</header>
 <main><div id="wheel">
@@ -69,6 +71,9 @@ h1{font-size:clamp(30px,4vw,48px)}
 <p id="hint">Tap a major key outside or its relative minor inside. The outline marks your key. Each chord lights up as its bass note plays.</p>
 <div class="row controls"><label>Change key<select id="target"></select></label><label>Transition<select id="when"><option value="lead">Lead me there</option><option value="now">Now</option><option value="next">Next note</option></select></label></div>
 <label class="landing">Land on<select id="land"></select></label>
+<label class="row" for="smooth">Smoothness <output id="amount">1.00</output></label>
+<input id="smooth" type="range" min="0" max="1" step="0.01" value="1">
+<div class="row ends"><span>Direct</span><span>Preserve the next phrase</span></div>
 <div id="pending" role="status"></div>
 <div class="row"><small>4/4</small><span id="heard"></span><div id="beats"><i></i><i></i><i></i><i></i></div></div>
 <div id="steps"></div><footer><span style="color:#bdf899">● Tonic</span><span style="color:#83d6fa">● Predominant</span><span style="color:#ffac80">● Dominant</span></footer>
@@ -80,4 +85,4 @@ h1{font-size:clamp(30px,4vw,48px)}
 <label class="row">Tempo <output id="speed">96 BPM</output></label>
 <input aria-label="Tempo" type="range" min="48" max="168" value="96" id="tempo">
 <button id="play">▶　Play loop</button></section></main>
-<script src="leading.js?v=1"></script><script src="orbit.js?v=10"></script></html>
+<script src="leading.js?v=2"></script><script src="orbit.js?v=11"></script></html>

@@ -92,3 +92,37 @@ function lead(target,entry=0,from=null,pickup=false){
 function rootAt(chord,pair){
   return {...chord,midi:pair.low,pitch:chord.name+(Math.floor(pair.low/12)-1)}
 }
+
+// Search a one-time bridge with both ends fixed. The destination line is
+// the same one heard on a fresh start in that key, including its octaves.
+function bridge(target,entry,count,from,amount){
+  const line=lead(target).line
+  if(!count || !amount)return {line,temporary:line}
+  const roots=notes(target)
+  const goal=(entry+count)%7
+  const destination=line[goal]
+  let paths=[{last:from,cost:0,steps:[]}]
+  for(let n=0;n<count;n++){
+    const i=(entry+n)%7
+    const reference=line[i]
+    const cadence=n===count-1 && (goal===0 || goal===3)
+    const candidates=choices(roots[i]).filter(p=>
+      !cadence || amount<0.75 || p.midi===destination.midi-1)
+    paths=candidates.map(pair=>{
+      const deviation=Math.abs(pair.midi-reference.midi)+Math.abs(pair.low-reference.low)
+      let best,score=Infinity
+      for(const path of paths){
+        const travel=motion(path.last,pair)+Math.abs(pair.low-path.last.low)*0.45
+        const cost=path.cost+amount*travel+(1-amount)*deviation*3
+        if(cost<score){score=cost;best=path}
+      }
+      return {last:pair,cost:score,steps:best.steps.concat(pair)}
+    })
+  }
+  for(const path of paths){
+    path.cost+=amount*(motion(path.last,destination)+Math.abs(path.last.low-destination.low)*0.45)
+  }
+  const temporary=line.slice()
+  paths.sort((a,b)=>a.cost-b.cost)[0].steps.forEach((pair,n)=>temporary[(entry+n)%7]=pair)
+  return {line,temporary}
+}

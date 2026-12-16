@@ -18,9 +18,23 @@ Orbit treats that melody as a starting point. At each change it compares chord t
 
 The search caches the best seven-step cycle for each opening pair. Run `python tests/leading.py` against the local server to compare the original and adaptive approaches from the same starting notes. `node tests/voice_budget.js` estimates search costs for hypothetical larger ensembles without audio or loop closure.
 
+## Smoothness
+
+Start in C. With **Lead me there → Loop start**, request G during the opening C. Try the same cue with three settings.
+
+| Smoothness | What happens before the next G |
+| --- | --- |
+| 0 | Finish the current progression and go directly to G. |
+| 0.50 | Use the last two available slots for Am and D. |
+| 1 | Use up to three slots for Em, Am and D. Plan the movement of both voices into G. |
+
+Smoothness changes the pitches and preparation time. The beat and landing stay fixed. If you ask during ii, only one preparation slot remains. If you ask during the last V, there is no room to prepare. Nearby settings can sound identical because the choices are discrete notes.
+
+For fixed targets, Orbit scores the path from the outgoing pair to the exact destination notes and octaves. At the landing, the normal loop takes over. Moving the slider updates a queued request until the approach starts. **Now** and **Next note** have no advance preparation, so smoothing can reshape up to two incoming notes before the next loop. **Free timing** follows its own cadence length. Set the slider to zero to skip that cadence.
+
 ## Cue the player
 
-**Lead me there → Loop start** is the default. Choose **Land on** before requesting a key during playback. Orbit keeps the loop’s position and uses the slot before the destination to prepare it. If you ask during the last available note, Orbit goes straight to the target. An outline and countdown mark the destination.
+**Lead me there → Loop start** is the default. Choose **Land on** before requesting a key during playback. Orbit keeps the loop’s position and uses up to three available slots before the destination to prepare it. If you ask during the last available note, Orbit goes straight to the target. An outline and countdown mark the destination.
 
 - **Loop start** means step 1 on the next pass. Ask for G while Dm is playing in C. The bass plays D–D–G while the upper voice plays F–F♯–G. The F♯ is the leading tone of G.
 - **Step 2–7** means the next occurrence of that exact position. Step 4 is a second tonic, distinct from step 1. Choosing the current step gives the transition a full loop.

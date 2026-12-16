@@ -99,10 +99,9 @@ function teach(step,time,line,bass){
 }
 
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render(target,line,tempo=Number($("tempo").value),pickup=false) {
+function render(line,tempo=Number($("tempo").value)) {
   const rate=24000, length=Math.round(rate*120/tempo)
-  const bass=pickup ? [pickup.low] : line.map(pair=>pair.low)
-  if(pickup)line=[pickup]
+  const bass=line.map(pair=>pair.low)
   const buffer=audio.createBuffer(2,length*bass.length,rate)
   const samples=buffer.getChannelData(0)
   const upper=buffer.getChannelData(1)
@@ -162,14 +161,14 @@ function plan(from,current,to,goal=0){
 }
 // Fixed targets preserve the phrase clock. A cue for the sounding slot
 // means its next occurrence, never an interruption of the current note.
-function fixedRoute(position,offset,target,goal){
+function fixedRoute(position,offset,target,goal,amount=1){
   const count=Math.floor(position/2)
   const current=(count+offset)%7
   const slots=(goal-current+7)%7 || 7
-  const distance=slots>1?1:0
+  const distance=Math.min(slots-1,Math.ceil(amount*3))
   const entry=(goal+7-distance)%7
   const destination=notes(target)
-  const path=distance?destination[entry].chord+' → '+destination[goal].chord:destination[goal].chord
+  const path=Array.from({length:distance+1},(_,i)=>destination[(entry+i)%7].chord).join(' → ')
   return {entry,distance,goal,path,boundary:2*(count+slots-distance)}
 }
 function landingOptions(){
@@ -223,45 +222,33 @@ function choose(target,goal=null){
     return
   }
   if(target===key && goal===null){draw();return}
+  const amount=Number($('smooth').value)
   const position=beat()
   const fixed=mode==='lead' && goal===null && $('land').value!=='free'
-    ? fixedRoute(position,shift,target,Number($('land').value)) : null
+    ? fixedRoute(position,shift,target,Number($('land').value),amount) : null
   const boundary=fixed?.boundary ?? 2*(Math.floor(position/2)+1)
   const at=origin+boundary*60/bpm
+  const direct=goal??0
   const route=fixed ?? (mode==='lead' || goal!==null
-    ? plan(key,notes(key)[stepAt(position)],target,goal??0) : null)
+    ? amount===0 ? {entry:direct,distance:0,path:notes(target)[direct].chord}
+      : plan(key,notes(key)[stepAt(position)],target,direct)
+    : null)
   const entry=route?.entry ?? stepAt(boundary)
   const before=stepAt(boundary-1)
-  const pickup=fixed?.goal===0 && fixed.distance===1
   const outgoing=voice.normal && boundary-1>=voice.restoreAt ? voice.normal : voice.line
-  const {line,approach:pickupPair}=lead(target,entry,outgoing[before],pickup)
-  // A slider drag previews a new tempo. A queued source must use the
-  // running transport until the change event rebuilds both voices.
-  const buffer=render(target,line,bpm)
-  const liveLine=line.slice()
-  if(pickup)liveLine[6]=pickupPair
+  const count=route?.distance ?? Math.min(7-entry,Math.ceil(amount*2))
+  const {line,temporary}=bridge(target,entry,count,outgoing[before],amount)
+  const buffer=render(line,bpm)
   const nextShift=(entry+7-boundary/2%7)%7
   const landing=route ? {end:boundary+2*(route.distance+1),path:route.path,goal:fixed?.goal,landAt:boundary+2*route.distance} : null
   const source=audio.createBufferSource(), gain=audio.createGain()
   source.buffer=buffer
   source.loop=true
   routeAudio(source,gain)
-  // The approach replaces slot seven of the outgoing phrase. It must
-  // never become an eighth slot in the repeating audio.
-  let approach=null
-  const slot=buffer.duration/7
-  if(pickup){
-    approach=audio.createBufferSource()
-    approach.buffer=render(target,line,bpm,pickupPair)
-    approach.connect(gain)
-    approach.start(at,Math.max(0,audio.currentTime-at))
-    approach.stop(at+slot)
-  }
-  const loopAt=pickup ? at+slot : at
-  const late=Math.max(0,audio.currentTime-loopAt)
-  source.start(loopAt,((pickup?0:entry*slot)+late)%buffer.duration)
+  const restoreAt=boundary+2*count
+  const scheduled=schedule(source,gain,at,boundary,entry,restoreAt,line,temporary)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,approach,gain,firstBeat:boundary,line:liveLine,normal:pickup?line:null,restoreAt:boundary+2}}
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:scheduled}
   draw()
 }
 function showCue(){
@@ -288,20 +275,48 @@ $('when').onchange=$('land').onchange=()=>{
   if(pending)choose(pending.target,pending.goal)
   else showCue()
 }
+// A bridge is a separate, non-repeating source. Its last sample ends
+// exactly where the destination starts, including after a tempo change.
+function schedule(source,gain,at,position,entry,restoreAt,line,temporary){
+  const slot=source.buffer.duration/7
+  const remaining=Math.max(0,restoreAt-position)
+  const count=remaining ? Math.round((restoreAt-2*Math.floor(position/2))/2) : 0
+  let approach=null
+  const loopAt=at+remaining*slot/2
+  if(count){
+    const pairs=Array.from({length:count},(_,n)=>temporary[(entry+n)%7])
+    approach=audio.createBufferSource()
+    approach.buffer=render(pairs,120/slot)
+    approach.connect(gain)
+    approach.start(at,position%2*slot/2+Math.max(0,audio.currentTime-at))
+    approach.stop(loopAt)
+  }
+  const offset=((entry+count)%7+(count?0:position%2/2))*slot
+  source.start(loopAt,(offset+Math.max(0,audio.currentTime-loopAt))%source.buffer.duration)
+  return {source,approach,gain,firstBeat:position,line:count?temporary:line,
+    normal:count?line:null,restoreAt}
+}
+$('smooth').oninput=()=>{ $('amount').textContent=Number($('smooth').value).toFixed(2) }
+$('smooth').onchange=()=>{
+  settle()
+  if(pending)choose(pending.target,pending.goal)
+}
 function start(revoice=false){
   audio ??= new AudioContext()
   audio.resume()
-  const step=stepAt(beat())
-  const pickup=voice?.normal && !revoice && beat()<voice.restoreAt
-  const normal=voice?.normal ?? voice?.line
-  const line=voice && !revoice ? normal : lead(key,step,voice?.line[step]).line
-  const buffer=render(key,line)
-  const temporary=pickup?voice.line:null
-  const single=pickup?render(key,line,840/buffer.duration,temporary[6]):null
+  const amount=Number($('smooth').value)
+  const line=lead(key).line
+  const buffer=render(line)
   const now=audio.currentTime
-  const position=voice ? (now-origin)*bpm/60 : 0
+  const position=beat(),step=stepAt(position)
+  let temporary=voice?.line ?? line
+  let restoreAt=voice?.normal?voice.restoreAt:position
+  if(revoice && voice){
+    const count=Math.min(7-step,Math.ceil(amount*2))
+    temporary=bridge(key,step,count,voice.line[step],amount).temporary
+    restoreAt=2*(Math.floor(position/2)+count)
+  }
   release(now)
-  // Derive the visual clock from the exact rounded length of the audio.
   bpm=840/buffer.duration
   origin=now-position*60/bpm
   const source=audio.createBufferSource(), gain=audio.createGain()
@@ -310,18 +325,7 @@ function start(revoice=false){
   gain.gain.setValueAtTime(0,now)
   gain.gain.linearRampToValueAtTime(1,now+.012)
   routeAudio(source,gain)
-  if(single && stepAt(position)===6){
-    const approach=audio.createBufferSource()
-    approach.buffer=single
-    approach.connect(gain)
-    const offset=position%2*60/bpm
-    approach.start(now,offset)
-    source.start(now+single.duration-offset)
-    voice={source,approach,gain,line:temporary,normal:line,firstBeat:position,restoreAt:Math.floor(position/2)*2+2}
-  }else{
-    source.start(now,offsetAt(position)*buffer.duration)
-    voice={source,gain,line,firstBeat:position}
-  }
+  voice=schedule(source,gain,now,position,step,restoreAt,line,temporary)
   draw()
 }
 function point(index){
@@ -372,8 +376,8 @@ function draw(position=visibleBeat()){
     for(let i=step+1;i<7;i++){
       const slot=Math.floor(time/2)+i-step
       if(slot*2<pending.voice.firstBeat)continue
-      progression[i]=rootAt(future[i],pending.voice.line[i])
-      line[i]=pending.voice.line[i]
+      line[i]=slot*2>=pending.voice.restoreAt ? (pending.voice.normal??pending.voice.line)[i] : pending.voice.line[i]
+      progression[i]=rootAt(future[i],line[i])
       owners[i]=pending.target
     }
   }
