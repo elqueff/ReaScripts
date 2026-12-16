@@ -38,5 +38,25 @@ with sync_playwright() as pw:
     for width in [360,1280]:
         page.set_viewport_size(dict(width=width,height=800))
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.select_option("#target","0")
+    assert page.locator("#steps b").all_text_contents()==["C","F","G","C","Am","Dm","G"]
+    page.wait_for_function("beat()>8.1")
+    assert page.inner_text(".sounding")=="Am"
+    page.wait_for_function("beat()>10.1")
+    assert page.inner_text(".sounding")=="Dm"
+    page.select_option("#when","next")
+    page.select_option("#target","12")
+    assert page.inner_text("#key")=="C major"
+    page.wait_for_function("key===12")
+    assert page.inner_text("#key")=="A minor"
+    assert page.inner_text(".sounding")=="E"
+    assert page.locator("#steps b").all_text_contents()==["Am","Dm","E","Am","F","B°","E"]
+    for name in ["Functions","Routes","Fifths"]:
+        page.get_by_text(name,exact=True).click()
+        assert page.is_visible("#map")== (name!="Fifths")
+    page.select_option("#when","now")
+    for i in range(12,24):
+        page.select_option("#target",str(i))
+        assert page.evaluate("sequence.every(n=>document.querySelector('#keys').children[n.node].textContent===n.chord)")
     assert not errors, errors
     browser.close()

@@ -1,31 +1,38 @@
 const $ = id => document.getElementById(id)
-const keys = 'C G D A E B G♭ D♭ A♭ E♭ B♭ F'.split(' ')
+const keys = 'C G D A E B G♭ D♭ A♭ E♭ B♭ F A E B F♯ C♯ G♯ E♭ B♭ F C G D'.split(' ')
 const degrees = [1,4,5,1,6,2,5]
 const numerals = ['I','ii','iii','IV','V','vi','vii°']
 const colors = ['#bdf899','#83d6fa','#ffac80']
 const functions = [0,1,2,0,0,1,2]
 const natural = [0,2,4,5,7,9,11]
 function notes(key) {
-  const root = key*7%12
+  const minor=key>=12
+  const root=(key*7+(minor?9:0))%12
+  const scale=minor?[0,2,3,5,7,8,10]:natural
+  const symbols=minor?['i','ii°','III','iv','V','VI','VII']:numerals
   const letter = 'CDEFGAB'.indexOf(keys[key][0])
   return degrees.map(d => {
-    const pc = (root + natural[d-1])%12
+    const pc = (root + scale[d-1])%12
     const l = (letter+d-1)%7
     const accidental = (pc-natural[l]+12)%12
     const name = 'CDEFGAB'[l] + (accidental===11?'♭':accidental===1?'♯':'')
     // Keep roots in the bass register, E1 through E♭2.
     const midi = 28+(pc+8)%12
-    return {name,midi, pitch:name+(Math.floor(midi/12)-1)}
+    const symbol=symbols[d-1]
+    const quality=symbol.endsWith('°')?'°':symbol===symbol.toLowerCase()?'m':''
+    // Inner keys sit beneath the major key with the same signature.
+    const node=quality==='°'?24:quality==='m'?12+(pc*7+9)%12:pc*7%12
+    return {name,midi,node,symbol,chord:name+quality, pitch:name+(Math.floor(midi/12)-1)}
   })
 }
 let key=0, bpm=96, audio, voice, origin=0, previous=-1
 const beat = () => voice ? (audio.currentTime-origin)*bpm/60 : 0
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render() {
+function render(target=key) {
   const rate=24000, length=Math.round(rate*120/Number($("tempo").value))
   const buffer=audio.createBuffer(1,length*7,rate)
   const samples=buffer.getChannelData(0)
-  notes(key).forEach(({midi},i)=>{
+  notes(target).forEach(({midi},i)=>{
     const omega=2*Math.PI*440*2**((midi-69)/12)/rate
     for(let n=0;n<length;n++){
       const phase=omega*n
@@ -42,6 +49,47 @@ function release(now){
   voice.source.stop(now+.013)
   voice=null
 }
+let pending=null
+function settle(){
+  if(!pending || audio.currentTime<pending.at)return
+  key=pending.target
+  voice.source.stop()
+  voice=pending.voice
+  pending=null
+  $('pending').textContent=''
+  draw()
+}
+function cancel(){
+  settle()
+  if(!pending)return
+  pending.voice.source.stop()
+  voice.gain.gain.cancelScheduledValues(pending.at)
+  pending=null
+  $('pending').textContent=''
+}
+function choose(target){
+  cancel()
+  $('target').value=target
+  if(!voice || $('when').value==='now'){
+    key=target
+    start()
+    return
+  }
+  if(target===key)return
+  const buffer=render(target)
+  const boundary=2*(Math.floor(beat()/2)+1)
+  const at=origin+boundary*60/bpm
+  const source=audio.createBufferSource(), gain=audio.createGain()
+  source.buffer=buffer
+  source.loop=true
+  source.connect(gain).connect(audio.destination)
+  source.start(at,boundary%14*buffer.duration/14)
+  voice.gain.gain.setValueAtTime(0,at)
+  pending={target,at,voice:{source,gain}}
+  $('pending').textContent='Next note → '+$('target').selectedOptions[0].text
+}
+$('target').onchange=()=>choose(+$('target').value)
+$('when').onchange=()=>{if(pending)choose(pending.target)}
 function start(){
   audio ??= new AudioContext()
   audio.resume()
@@ -62,39 +110,83 @@ function start(){
   voice={source,gain}
   draw()
 }
+function point(index){
+  if(index===24)return [10,36]
+  const radius=index>=12?56:84
+  return [radius*Math.sin(index*Math.PI/6), -radius*Math.cos(index*Math.PI/6)]
+}
 keys.forEach((name,i)=>{
   const button=document.createElement('button')
-  button.textContent=name
-  button.setAttribute('aria-label','Play in '+name+' major')
-  button.style.left=50+42*Math.sin(i*Math.PI/6)+'%'
-  button.style.top=50-42*Math.cos(i*Math.PI/6)+'%'
-  button.onclick=()=>{ key=i; start() }
+  const [x,y]=point(i)
+  button.style.left=50+x/2+'%'
+  button.style.top=50+y/2+'%'
+  if(i>=12)button.className='minor'
+  button.onclick=()=>choose(i)
+  $('target').add(new Option(name+(i>=12?' minor':' major'),i))
   $('keys').append(button)
 })
+const dim=document.createElement('span')
+dim.id='dim'
+$('keys').append(dim)
 function draw(){
   const time=Math.floor(beat()), step=Math.floor(time/2)%7
   previous=time
-  $('key').textContent=keys[key]+' major'
+  sequence=notes(key)
+  const progression=sequence
+  $('key').textContent=keys[key]+(key>=12?' minor':' major')
+  $('dim').hidden=key<12
+  $('dim').textContent=key>=12?progression[5].chord:''
   $('pitch').textContent=notes(key)[step].pitch
-  $('degree').textContent=numerals[degrees[step]-1]+' · '+(step+1)+'/7'
+  $('degree').textContent=progression[step].symbol+' · '+(step+1)+'/7'
   $('play').textContent=voice?'■　Stop':'▶　Play loop'
-  const spellings=new Map(notes(key).map(n=>[n.midi%12,n.name]))
-  Array.from($('keys').children).forEach((b,i)=>{
+  const spellings=new Map(progression.map(n=>[n.node,n.chord]))
+  Array.from($('keys').querySelectorAll('button')).forEach((b,i)=>{
     b.setAttribute('aria-pressed',i===key)
-    b.textContent=spellings.get(i*7%12) ?? keys[i]
+    b.textContent=spellings.get(i) ?? keys[i]+(i>=12?'m':'')
+    b.setAttribute('aria-label','Play in '+keys[i]+(i>=12?' minor':' major'))
   })
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
-  $('steps').innerHTML=notes(key).map(({name},i)=>
-    '<div style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+numerals[degrees[i]-1]+'<b>'+name+'</b></div>').join('')
+  $('steps').innerHTML=progression.map(({chord,symbol},i)=>
+    '<div style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></div>').join('')
+  drawMap(step)
   lightBass(beat())
 }
 
-const trail = $('path')
-let active = null, onset = 0, lastStep = -1
-function point(index){
-  return [84*Math.sin(index*Math.PI/6), -84*Math.cos(index*Math.PI/6)]
+let view=0
+const wheelHint=$('hint').textContent
+document.querySelectorAll('nav button').forEach((button,i)=>{
+  button.onclick=()=>{
+    view=i
+    document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+    for(const el of document.querySelectorAll('#wheel > :not(#map)'))el.style.display=i?'none':''
+    $('map').hidden=!i
+    $('hint').textContent=[wheelHint,'Read left to right. Home leads to preparation, then tension pulls back home. Colours show each chord’s role here.','Follow two ways home. The upper phrase goes straight to IV or iv. The lower phrase takes a longer way through the sixth degree.'][i]
+    draw()
+  }
+})
+function drawMap(step){
+  if(!view)return
+  const role=view===1
+  const coords=role?[[34,76],[100,76],[166,100],[34,76],[34,126],[100,126],[166,100]]:
+    [[23,96],[89,46],[161,46],[23,96],[62,146],[116,146],[170,146]]
+  const edges=role?['M34 76H100L166 100','M34 76V126H100L166 100','M166 100Q100 202 34 76']:
+    ['M23 96L89 46H161Q170 95 23 96','M23 96L62 146H116H170Q160 96 23 96']
+  let svg='<svg viewBox="0 0 200 200">'
+  edges.forEach((d,i)=>svg+='<path d="'+d+'" stroke="'+(voice && (i===(step<3?0:1))?'#96ada9':'#435556')+'" fill="none"/>')
+  if(role)['Home','Prepare','Tension'].forEach((name,i)=>svg+='<text x="'+(34+i*66)+'" y="40" fill="'+colors[i]+'">'+name+'</text>')
+  else svg+='<text x="100" y="15">Short route</text><text x="100" y="181">Long route</text>'
+  coords.forEach(([x,y],i)=>{
+    if(i===3 || (role && i===6))return
+    const lit=coords[step][0]===x && coords[step][1]===y
+    const color=colors[functions[i]]
+    svg+='<g transform="translate('+x+' '+y+')" class="'+(lit?'playing':'')+'"><circle r="19" stroke="'+color+'" fill="'+(lit?color:'#182428')+'"/><text y="-4">'+sequence[i].symbol+'</text><text class="chord" y="8">'+sequence[i].chord+'</text></g>'
+  })
+  $('map').innerHTML=svg+'</svg>'
 }
+const trail = $('path')
+let sequence, active = null, onset = 0, lastStep = -1
 function connect(from,to){
+  if(from===24 && $('dim').hidden){trail.removeAttribute('d');return}
   const [x,y]=point(from), [u,v]=point(to)
   // Bend wider leaps around the pitch display.
   const length=Math.hypot(u-x,v-y)
@@ -113,13 +205,12 @@ function lightBass(position){
     return
   }
   const count=Math.floor(position/2), step=count%7
-  // Seven semitones per fifth. Multiplying by seven also reverses that mapping mod 12.
-  const index=(key+7*natural[degrees[step]-1])%12
-  const buttons=Array.from($('keys').children)
+  const index=sequence[step].node
+  const buttons=$('keys').children
   const next=buttons[index]
   if(active!==next || lastStep!==count){
     onset=count===lastStep ? position : count*2
-    if(active && active!==next && count-lastStep<=1) connect(buttons.indexOf(active),index)
+    if(active && active!==next && count-lastStep<=1) connect(Array.from(buttons).indexOf(active),index)
     else trail.removeAttribute('d')
     active?.classList.remove('sounding')
     active=next
@@ -135,10 +226,11 @@ function lightBass(position){
   trail.style.strokeDashoffset=Math.max(0,1-phase*8)
   trail.style.opacity=1-phase
 }
-$('play').onclick=()=>{if(voice){release(audio.currentTime);draw()}else start()}
+$('play').onclick=()=>{if(voice){cancel();release(audio.currentTime);$('target').value=key;draw()}else start()}
 $('tempo').oninput=()=>{ $('speed').textContent=$('tempo').value+' BPM' }
-$('tempo').onchange=()=>{if(voice)start()}
+$('tempo').onchange=()=>{if(voice){const queued=pending?.target;cancel();start();if(queued!=null)choose(queued)}}
 function tick(){
+  settle()
   const position=beat()
   if(previous!==Math.floor(position))draw()
   else if(voice)lightBass(position)
