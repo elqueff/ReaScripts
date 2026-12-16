@@ -1,0 +1,33 @@
+name: Check and distribute
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: thareeqroshan/reaper-sandbox@1589a62977a1fee06808bd95da183ba5f1d1a50c
+        with:
+          run: test tests --env ROOT="${{ github.workspace }}"
+  index:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - run: gem install reapack-index -v 1.2.6 --no-document
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          reapack-index --commit --name 'elqueff Scripts'
+          git push origin HEAD:main
