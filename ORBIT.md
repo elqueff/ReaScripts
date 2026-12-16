@@ -18,11 +18,15 @@ This is a composed note-against-note exercise with one upper line adapted to maj
 
 ## Cue the player
 
-**Lead me there** is the default. Start in C and ask for G while C is sounding. Orbit finishes C, plays Am and D, then lands on G and continues the loop. Am belongs to both keys. Ask while Am is already playing and Orbit goes directly to D, then G. The white dots keep counting throughout.
+**Lead me there → Loop start** is the default. Choose **Land on** before requesting a key during playback. Orbit keeps the loop’s position and uses the slot before the destination to prepare it. If you ask during the last available note, Orbit goes straight to the target. An outline and countdown mark the destination.
+
+- **Loop start** means step 1 on the next pass. Ask for G while Dm is playing in C. The bass plays D–D–G while the upper voice plays F–F♯–G. The F♯ is the leading tone of G.
+- **Step 2–7** means the next occurrence of that exact position. Step 4 is a second tonic, distinct from step 1. Choosing the current step gives the transition a full loop.
+- **Free timing** lets the musical route determine the arrival time. Start in C and ask for G while C is sounding. Orbit finishes C, plays Am and D, then lands on G and continues the loop. Am belongs to both keys. Ask while Am is already playing and Orbit goes directly to D, then G. The white dots keep counting throughout.
 
 Tap a chord in the horizontal strip to stay in the same key. Orbit uses the preceding chord in the phrase as a lead-in if needed, then continues from the requested chord. Tonic requests use a cadence. A new request replaces a queued one.
 
-For a new key, Orbit looks for preparation chords shared by the two written loops, then plays the dominant and the new tonic. If there is no shared preparation, it can use the destination’s ii–V–I or ii°–V–i. This is a small rule set. It does not infer a melody or play full chord voicings.
+In free timing, Orbit looks for preparation chords shared by the two written loops, then plays the dominant and the new tonic. If there is no shared preparation, it can use the destination’s ii–V–I or ii°–V–i. This is a small rule set. It does not infer a melody or play full chord voicings.
 
 ## Compare the views
 

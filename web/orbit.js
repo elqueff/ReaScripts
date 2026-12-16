@@ -95,12 +95,17 @@ function teach(step,time){
 }
 
 // Render one complete cycle. Audio hardware handles boundaries independently of UI timers.
-function render(target,line) {
+function render(target,line,pickup=false) {
   const rate=24000, length=Math.round(rate*120/Number($("tempo").value))
-  const buffer=audio.createBuffer(2,length*7,rate)
+  const bass=notes(target)
+  if(pickup){
+    bass.unshift(bass[6])
+    line=[line[2],...line]
+  }
+  const buffer=audio.createBuffer(2,length*bass.length,rate)
   const samples=buffer.getChannelData(0)
   const upper=buffer.getChannelData(1)
-  notes(target).forEach(({midi},i)=>{
+  bass.forEach(({midi},i)=>{
     const high=2*Math.PI*440*2**((line[i].midi-69)/12)/rate
     const omega=2*Math.PI*440*2**((midi-69)/12)/rate
     for(let n=0;n<length;n++){
@@ -150,6 +155,29 @@ function plan(from,current,to,goal=0){
   const path=Array.from({length:distance+1},(_,i)=>destination[(entry+i)%7].chord)
   return {entry,distance,path:[current.chord,...path].join(' → ')}
 }
+// Fixed targets preserve the phrase clock. A cue for the sounding slot
+// means its next occurrence, never an interruption of the current note.
+function fixedRoute(position,offset,target,goal){
+  const count=Math.floor(position/2)
+  const current=(count+offset)%7
+  const slots=(goal-current+7)%7 || 7
+  const distance=slots>1?1:0
+  const entry=(goal+7-distance)%7
+  const destination=notes(target)
+  const path=distance?destination[entry].chord+' → '+destination[goal].chord:destination[goal].chord
+  return {entry,distance,goal,path,boundary:2*(count+slots-distance)}
+}
+function landingOptions(){
+  const select=$('land')
+  const saved=select.value||'0'
+  const minor=Number($('target').value)>=12
+  const symbols=minor?['i','iv','V','i','VI','ii°','V']:['I','IV','V','I','vi','ii','V']
+  select.replaceChildren()
+  symbols.forEach((s,i)=>select.add(new Option((i===0?'Loop start':'Step '+(i+1))+' · '+s,i)))
+  select.add(new Option('Free timing','free'))
+  select.value=saved
+  select.disabled=$('when').value!=='lead'
+}
 let pending=null
 function settle(){
   if(!pending || audio.currentTime<pending.at)return
@@ -173,6 +201,7 @@ function cancel(){
 function choose(target,goal=null){
   cancel()
   $('target').value=target
+  landingOptions()
   const mode=$('when').value
   if(!voice || (mode==='now' && goal===null)){
     arrival=null
@@ -181,28 +210,45 @@ function choose(target,goal=null){
     start()
     return
   }
-  if(target===key && goal===null)return
+  if(target===key && goal===null){showCue();return}
   const position=beat()
-  const boundary=2*(Math.floor(position/2)+1)
+  const fixed=mode==='lead' && goal===null && $('land').value!=='free'
+    ? fixedRoute(position,shift,target,Number($('land').value)) : null
+  const boundary=fixed?.boundary ?? 2*(Math.floor(position/2)+1)
   const at=origin+boundary*60/bpm
-  const route=mode==='lead' || goal!==null
-    ? plan(key,notes(key)[stepAt(position)],target,goal??0) : null
+  const route=fixed ?? (mode==='lead' || goal!==null
+    ? plan(key,notes(key)[stepAt(position)],target,goal??0) : null)
   const entry=route?.entry ?? stepAt(boundary)
-  const line=upperLine(target,entry,voice.line[stepAt(position)].midi)
-  const buffer=render(target,line)
+  const before=stepAt(boundary-1)
+  const pickup=fixed?.goal===0 && fixed.distance===1
+  const line=upperLine(target,pickup?2:entry,voice.line[before].midi)
+  // Prefix the normal loop with a single V featuring the leading tone.
+  // Only this approach uses scale degree 7 instead of 2 in the upper part.
+  const buffer=render(target,line,pickup)
+  const liveLine=line.slice()
+  if(pickup)liveLine[6]=line[2]
   const nextShift=(entry+7-boundary/2%7)%7
-  const landing=route ? {end:boundary+2*(route.distance+1),path:route.path} : null
+  const landing=route ? {end:boundary+2*(route.distance+1),path:route.path,goal:fixed?.goal,landAt:boundary+2*route.distance} : null
   const source=audio.createBufferSource(), gain=audio.createGain()
   source.buffer=buffer
   source.loop=true
   routeAudio(source,gain)
-  source.start(at,entry*buffer.duration/7)
+  if(pickup)source.loopStart=buffer.duration/8
+  source.start(at,pickup?0:entry*buffer.duration/7)
   voice.gain.gain.setValueAtTime(0,at)
-  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,line}}
+  pending={target,goal,at,shift:nextShift,arrival:landing,voice:{source,gain,line:liveLine,normal:pickup?line:null}}
   showCue()
 }
 function showCue(){
   if(arrival && beat()>=arrival.end)arrival=null
+  const cue=pending?.arrival ?? arrival
+  const marked=cue?.goal
+  document.querySelectorAll('#steps button').forEach((b,i)=>b.classList.toggle('destination',i===marked))
+  if(marked!=null){
+    const left=Math.max(0,Math.ceil((cue.landAt-beat())/2))
+    $('pending').textContent=cue.path+' · Step '+(marked+1)+(left?' in '+left+(left===1?' note':' notes'):' reached')
+    return
+  }
   $('pending').textContent=pending
     ? pending.arrival?.path ?? 'Next note → '+$('target').selectedOptions[0].text
     : arrival?.path ?? 'Tap a chord below to lead into it.'
@@ -212,7 +258,11 @@ $('steps').onclick=e=>{
   if(button)choose(key,Number(button.dataset.step))
 }
 $('target').onchange=()=>choose(+$('target').value)
-$('when').onchange=()=>{if(pending)choose(pending.target,pending.goal)}
+$('when').onchange=$('land').onchange=()=>{
+  landingOptions()
+  if(pending)choose(pending.target,pending.goal)
+  else showCue()
+}
 function start(){
   audio ??= new AudioContext()
   audio.resume()
@@ -250,12 +300,13 @@ keys.forEach((name,i)=>{
   $('target').add(new Option(name+(i>=12?' minor':' major'),i))
   $('keys').append(button)
 })
+landingOptions()
 const dim=document.createElement('span')
 dim.id='dim'
 $('keys').append(dim)
 function draw(){
   const time=Math.floor(beat()), step=stepAt(time)
-  showCue()
+  if(voice?.normal && step===0){voice.line=voice.normal;voice.normal=null}
   previous=time
   sequence=notes(key)
   const progression=sequence
@@ -274,6 +325,7 @@ function draw(){
   Array.from($('beats').children).forEach((b,i)=>b.className=voice && time%4===i?'on':'')
   $('steps').innerHTML=progression.map(({chord,symbol},i)=>
     '<button data-step="'+i+'" style="--tone:'+colors[functions[i]]+'" class="'+(step===i?'on':'')+'">'+symbol+'<b>'+chord+'</b></button>').join('')
+  showCue()
   teach(step,time)
   drawMap(step)
   lightBass(beat())

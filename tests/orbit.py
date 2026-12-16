@@ -80,6 +80,7 @@ with sync_playwright() as pw:
         assert page.evaluate("sequence.every(n=>document.querySelector('#keys').children[n.node].textContent===n.chord)")
     page.click("#play")
     page.select_option("#when","lead")
+    page.select_option("#land","free")
     page.select_option("#target","0")
     page.select_option("#target","1")
     assert page.inner_text("#pending")=="C → Am → D → G"
@@ -90,5 +91,31 @@ with sync_playwright() as pw:
     page.wait_for_function("beat()>8.1")
     assert page.inner_text(".sounding")=="Em"
     assert page.inner_text("#key")=="G major"
+    page.click("#play")
+    page.select_option("#land","0")
+    page.select_option("#target","0")
+    page.wait_for_function("beat()>10.1")
+    page.select_option("#target","1")
+    assert page.inner_text(".sounding")=="Dm"
+    assert page.evaluate("pending.arrival.landAt===14")
+    page.wait_for_function("beat()>12.1")
+    assert page.inner_text(".sounding")=="D"
+    assert page.evaluate("voice.line[6].name==='F♯'")
+    page.wait_for_function("beat()>14.1")
+    assert page.inner_text(".sounding")=="G"
+    assert page.evaluate("stepAt(beat())===0 && voice.line[6].name==='A'")
+    page.select_option("#land","3")
+    page.select_option("#target","0")
+    assert page.evaluate("pending.arrival.landAt===20")
+    page.wait_for_function("beat()>20.1")
+    assert page.inner_text(".sounding")=="C"
+    assert page.evaluate("stepAt(beat())===3")
+    assert page.evaluate("""[0,1,2,3,4,5,6].every(shift=>
+      Array.from({length:7},(_,i)=>i).every(i=>
+        Array.from({length:7},(_,g)=>g).every(g=>{
+          const r=fixedRoute(2*i+0.2,shift,0,g)
+          const end=r.boundary/2+r.distance
+          return (end+shift)%7===g && end>i && end<=i+7
+        })))""")
     assert not errors, errors
     browser.close()
