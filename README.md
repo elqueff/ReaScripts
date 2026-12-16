@@ -37,3 +37,7 @@ Setup downloads REAPER from www.reaper.fm. Cockos evaluation and licensing terms
 ## Add an action
 
 Start with a Lua file in the closest category. Use the existing header format and a unique filename. Add coverage in tests/t_*.lua, run the suite and commit both files. For an update, keep the same path, increase @version and describe the change in @changelog.
+
+## Orbit · browser sketch
+
+[Composer guide and development plan](ORBIT.md). Open web/index.html in a modern browser or serve the web folder locally. This experiment runs independently of the ReaPack actions.
